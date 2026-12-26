@@ -258,7 +258,7 @@ public static class DataSeeder
             LokasyonBazliMi = false,
             VarsayilanKargoFirmasi = "TEX",
             PlatformHizmetBedeli = 10.19m,
-            KdvMahsuplasmaOrani = 20.00m,
+            KdvMahsuplasmaOrani = 2.50m,
             IadeRiskiOrani = 3.50m
         };
 
