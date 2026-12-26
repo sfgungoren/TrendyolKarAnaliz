@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TrendyolKarAnaliz.Business\TrendyolKarAnaliz.Business.csproj" />
+    <ProjectReference Include="..\TrendyolKarAnaliz.Entities\TrendyolKarAnaliz.Entities.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\SeedData\**\*.*">
+      <Link>SeedData\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,29 @@
+carrier_name,order_total_bracket,delivery_performance,price_excl_vat_tl
+Aras,0-199.99,zamaninda,48.33
+Aras,200-349.99,zamaninda,79.16
+Aras,0-199.99,gec_teslim,80.83
+Aras,200-349.99,gec_teslim,86.24
+DHL eCommerce,0-199.99,zamaninda,57.08
+DHL eCommerce,200-349.99,zamaninda,87.91
+DHL eCommerce,0-199.99,gec_teslim,89.58
+DHL eCommerce,200-349.99,gec_teslim,94.99
+Kolay Gelsin,0-199.99,zamaninda,55.83
+Kolay Gelsin,200-349.99,zamaninda,86.66
+Kolay Gelsin,0-199.99,gec_teslim,88.33
+Kolay Gelsin,200-349.99,gec_teslim,93.74
+PTT,0-199.99,zamaninda,34.16
+PTT,200-349.99,zamaninda,65.83
+PTT,0-199.99,gec_teslim,66.74
+PTT,200-349.99,gec_teslim,74.16
+Sürat,0-199.99,zamaninda,54.58
+Sürat,200-349.99,zamaninda,85.41
+Sürat,0-199.99,gec_teslim,87.08
+Sürat,200-349.99,gec_teslim,92.49
+TEX,0-199.99,zamaninda,34.16
+TEX,200-349.99,zamaninda,65.83
+TEX,0-199.99,gec_teslim,66.74
+TEX,200-349.99,gec_teslim,74.16
+Yurtiçi (YK),0-199.99,zamaninda,83.33
+Yurtiçi (YK),200-349.99,zamaninda,113.33
+Yurtiçi (YK),0-199.99,gec_teslim,114.16
+Yurtiçi (YK),200-349.99,gec_teslim,119.16
