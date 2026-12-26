@@ -153,6 +153,66 @@ public class GeminiYapayZekaServisi : IYapayZekaServisi
             $"\"GeminiApiKey\" alanını doldurun (örnek: appsettings.Local.example.json) veya '{ApiKeyEnvVarName}' ortam değişkenini tanımlayın.");
     }
 
+    /// <summary>
+    /// Yerel appsettings.Local.json dosyasına (yalnızca .gitignore kapsamındaki yerel dosya) Gemini API anahtarını kaydeder.
+    /// </summary>
+    public static string YerelApiAnahtariniKaydet(string apiKey)
+    {
+        if (string.IsNullOrWhiteSpace(apiKey))
+            throw new ArgumentException("API anahtarı boş olamaz.", nameof(apiKey));
+
+        var hedefDizin = ProjeKokDizininiBul() ?? AppContext.BaseDirectory;
+        var dosyaYolu = Path.Combine(hedefDizin, LocalConfigFileName);
+
+        var json = JsonSerializer.Serialize(
+            new Dictionary<string, string> { ["GeminiApiKey"] = apiKey.Trim() },
+            new JsonSerializerOptions { WriteIndented = true });
+
+        File.WriteAllText(dosyaYolu, json, Encoding.UTF8);
+        return dosyaYolu;
+    }
+
+    /// <summary>
+    /// Geçerli bir API anahtarının yerel dosyada veya ortam değişkeninde tanımlı olup olmadığını kontrol eder.
+    /// </summary>
+    public static (bool Tanimli, string Kaynak) ApiAnahtariDurumunuGetir()
+    {
+        try
+        {
+            var local = LocalConfigdenAnahtarOku();
+            if (!string.IsNullOrWhiteSpace(local) && !PlaceholderMi(local))
+                return (true, LocalConfigFileName);
+        }
+        catch
+        {
+            // JSON okuma hatası durumunda tanımsız say
+        }
+
+        var env = Environment.GetEnvironmentVariable(ApiKeyEnvVarName);
+        if (!string.IsNullOrWhiteSpace(env) && !PlaceholderMi(env))
+            return (true, $"Ortam Değişkeni ({ApiKeyEnvVarName})");
+
+        return (false, "Tanımlı değil");
+    }
+
+    private static string? ProjeKokDizininiBul()
+    {
+        foreach (var baslangic in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+        {
+            var current = new DirectoryInfo(baslangic);
+            for (var seviye = 0; seviye < 6 && current is not null; seviye++)
+            {
+                if (File.Exists(Path.Combine(current.FullName, "TrendyolKarAnaliz.sln")) ||
+                    File.Exists(Path.Combine(current.FullName, "appsettings.Local.example.json")))
+                {
+                    return current.FullName;
+                }
+                current = current.Parent;
+            }
+        }
+        return null;
+    }
+
     private async Task<string> GeminiCagirAsync(string prompt, CancellationToken cancellationToken)
     {
         var apiKey = ApiAnahtariniCoz();

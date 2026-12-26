@@ -9,6 +9,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="DevExpress.Win" Version="26.2.3" />
+    <PackageReference Include="DevExpress.Win.BonusSkins" Version="26.2.3" />
+    <PackageReference Include="DevExpress.Win.Charts" Version="26.2.3" />
+    <PackageReference Include="DevExpress.Win.Reporting" Version="26.2.3" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\TrendyolKarAnaliz.Business\TrendyolKarAnaliz.Business.csproj" />
     <ProjectReference Include="..\TrendyolKarAnaliz.Entities\TrendyolKarAnaliz.Entities.csproj" />
   </ItemGroup>
