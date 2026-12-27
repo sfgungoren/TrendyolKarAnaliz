@@ -99,7 +99,7 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
 
         var setBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, WrapContents = false };
         var btnYeniSet = new SimpleButton { Text = "Yeni Set Oluştur", Width = 135, Height = 30 };
-        btnYeniSet.Appearance.BackColor = UiYardimcisi.RenkMavi;
+        btnYeniSet.Appearance.BackColor = UiYardimcisi.RenkTrendyolTuruncu;
         btnYeniSet.Appearance.ForeColor = Color.White;
         btnYeniSet.Appearance.Options.UseBackColor = true;
         btnYeniSet.Appearance.Options.UseForeColor = true;
@@ -123,8 +123,8 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
         {
             if (_viewSetler.GetRow(e.RowHandle) is SetListeModel m && !m.AktifMi)
             {
-                e.Appearance.BackColor = Color.FromArgb(243, 244, 246);
-                e.Appearance.ForeColor = Color.FromArgb(148, 163, 184);
+                e.Appearance.BackColor = UiYardimcisi.RenkGriZemin;
+                e.Appearance.ForeColor = UiYardimcisi.RenkMetinIkincil;
             }
         };
 
@@ -143,7 +143,7 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
         _lblSeciliSet.Dock = DockStyle.Top;
         _lblSeciliSet.Text = "Simüle etmek için soldan bir set seçin...";
         _lblSeciliSet.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-        _lblSeciliSet.Appearance.ForeColor = UiYardimcisi.RenkMavi;
+        _lblSeciliSet.Appearance.ForeColor = UiYardimcisi.RenkTrendyolTuruncu;
         _lblSeciliSet.Appearance.Options.UseFont = true;
         _lblSeciliSet.Appearance.Options.UseForeColor = true;
 
@@ -179,7 +179,7 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
 
         _pnlSetNetKar.Dock = DockStyle.Top;
         _pnlSetNetKar.Height = 46;
-        _pnlSetNetKar.Appearance.BackColor = Color.FromArgb(241, 245, 249);
+        _pnlSetNetKar.Appearance.BackColor = UiYardimcisi.RenkKartZemin;
         _pnlSetNetKar.Appearance.Options.UseBackColor = true;
         _lblSetNetKar.Dock = DockStyle.Fill;
         _lblSetNetKar.AutoSizeMode = LabelAutoSizeMode.None;
@@ -358,9 +358,9 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
 
             var pozitif = sonuc.NetKar >= 0;
             _pnlSetNetKar.Appearance.BackColor = pozitif
-                ? Color.FromArgb(220, 252, 231)
-                : Color.FromArgb(254, 226, 226);
-            _lblSetNetKar.Appearance.ForeColor = pozitif ? UiYardimcisi.RenkYesil : UiYardimcisi.RenkKirmizi;
+                ? UiYardimcisi.RenkYesilZemin
+                : UiYardimcisi.RenkKirmiziZemin;
+            _lblSetNetKar.Appearance.ForeColor = pozitif ? UiYardimcisi.RenkYesilMetin : UiYardimcisi.RenkKirmiziMetin;
             _lblSetNetKar.Appearance.Options.UseForeColor = true;
             _lblSetNetKar.Text = $"SET NET KÂR: {sonuc.NetKar:N2} ₺ (Marj: %{sonuc.NetKarMarjiYuzde:N2})";
 

@@ -15,16 +15,33 @@ public interface IVeriYenilenebilir
 }
 
 /// <summary>
-/// DevExpress bileşenleri için ortak tema, KPI kartı, GridView ve dışa aktarım yardımcıları.
+/// Koyu SaaS teması (#FF6000 Trendyol Turuncusu aksanlı) için KPI kartı, GridView ve dışa aktarım yardımcıları.
 /// </summary>
 public static class UiYardimcisi
 {
-    public static readonly Color RenkMavi = Color.FromArgb(37, 99, 235);
-    public static readonly Color RenkYesil = Color.FromArgb(22, 163, 74);
-    public static readonly Color RenkTuruncu = Color.FromArgb(234, 88, 12);
-    public static readonly Color RenkKirmizi = Color.FromArgb(220, 38, 38);
-    public static readonly Color RenkMor = Color.FromArgb(124, 58, 237);
-    public static readonly Color RenkKoyuGri = Color.FromArgb(51, 65, 85);
+    // Ana SaaS Aksan Renkleri
+    public static readonly Color RenkTrendyolTuruncu = Color.FromArgb(255, 96, 0);   // #FF6000
+    public static readonly Color RenkMavi = Color.FromArgb(59, 130, 246);            // #3B82F6
+    public static readonly Color RenkYesil = Color.FromArgb(16, 185, 129);           // #10B981
+    public static readonly Color RenkTuruncu = Color.FromArgb(245, 158, 11);         // #F59E0B
+    public static readonly Color RenkKirmizi = Color.FromArgb(239, 68, 68);          // #EF4444
+    public static readonly Color RenkMor = Color.FromArgb(139, 92, 246);             // #8B5CF6
+    public static readonly Color RenkKoyuGri = Color.FromArgb(71, 85, 105);
+
+    // Koyu Tema Yüzey & Metin Renkleri
+    public static readonly Color RenkKartZemin = Color.FromArgb(37, 40, 48);         // #252830
+    public static readonly Color RenkZeminKoyu = Color.FromArgb(28, 30, 36);         // #1C1E24
+    public static readonly Color RenkMetinAna = Color.FromArgb(241, 245, 249);
+    public static readonly Color RenkMetinIkincil = Color.FromArgb(156, 163, 175);
+
+    // Koyu Tema Koşullu Durum Yüzeyleri (yüksek kontrastlı)
+    public static readonly Color RenkYesilZemin = Color.FromArgb(20, 56, 38);
+    public static readonly Color RenkYesilMetin = Color.FromArgb(110, 231, 183);
+    public static readonly Color RenkKirmiziZemin = Color.FromArgb(69, 22, 26);
+    public static readonly Color RenkKirmiziMetin = Color.FromArgb(252, 165, 165);
+    public static readonly Color RenkTuruncuZemin = Color.FromArgb(67, 36, 14);
+    public static readonly Color RenkTuruncuMetin = Color.FromArgb(253, 186, 116);
+    public static readonly Color RenkGriZemin = Color.FromArgb(45, 49, 58);
 
     public static PanelControl KpiKartOlustur(
         string baslik,
@@ -36,22 +53,28 @@ public static class UiYardimcisi
         {
             Dock = DockStyle.Fill,
             Margin = new Padding(6),
-            Padding = new Padding(12, 10, 12, 8),
+            Padding = new Padding(0),
             BorderStyle = BorderStyles.Simple,
-            Appearance = { BackColor = Color.White, Options = { UseBackColor = true } }
+            Appearance =
+            {
+                BackColor = RenkKartZemin,
+                BorderColor = Color.FromArgb(55, 60, 72),
+                Options = { UseBackColor = true, UseBorderColor = true }
+            }
         };
 
-        var serit = new Panel
+        // Üst renkli aksan şeridi (SaaS modern kart görünümü)
+        var ustSerit = new Panel
         {
-            Dock = DockStyle.Left,
-            Width = 5,
+            Dock = DockStyle.Top,
+            Height = 4,
             BackColor = vurguRengi
         };
 
         var icerik = new Panel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(10, 0, 0, 0),
+            Padding = new Padding(14, 10, 12, 8),
             BackColor = Color.Transparent
         };
 
@@ -62,8 +85,8 @@ public static class UiYardimcisi
             AutoSizeMode = LabelAutoSizeMode.Vertical,
             Appearance =
             {
-                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(100, 116, 139),
+                Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                ForeColor = RenkMetinIkincil,
                 Options = { UseFont = true, UseForeColor = true }
             }
         };
@@ -76,7 +99,7 @@ public static class UiYardimcisi
             Padding = new Padding(0, 6, 0, 2),
             Appearance =
             {
-                Font = new Font("Segoe UI", 16F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 17F, FontStyle.Bold),
                 ForeColor = vurguRengi,
                 Options = { UseFont = true, UseForeColor = true }
             }
@@ -90,7 +113,7 @@ public static class UiYardimcisi
             Appearance =
             {
                 Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
-                ForeColor = Color.FromArgb(100, 116, 139),
+                ForeColor = RenkMetinIkincil,
                 Options = { UseFont = true, UseForeColor = true }
             }
         };
@@ -100,21 +123,25 @@ public static class UiYardimcisi
         icerik.Controls.Add(lblBaslik);
 
         kart.Controls.Add(icerik);
-        kart.Controls.Add(serit);
+        kart.Controls.Add(ustSerit);
         return kart;
     }
 
-    public static void GridViewTemelAyarla(GridView view, bool findPanel = true, bool showGroupPanel = false)
+    public static void GridViewTemelAyarla(
+        GridView view,
+        bool findPanel = true,
+        bool showGroupPanel = false,
+        bool duzenlenebilir = false)
     {
-        view.OptionsBehavior.Editable = false;
-        view.OptionsBehavior.ReadOnly = true;
-        view.OptionsSelection.EnableAppearanceFocusedCell = false;
+        view.OptionsBehavior.Editable = duzenlenebilir;
+        view.OptionsBehavior.ReadOnly = !duzenlenebilir;
+        view.OptionsSelection.EnableAppearanceFocusedCell = duzenlenebilir;
         view.OptionsView.ShowGroupPanel = showGroupPanel;
         view.OptionsView.EnableAppearanceEvenRow = true;
         view.OptionsView.ColumnAutoWidth = true;
         view.OptionsFind.AlwaysVisible = findPanel;
-        view.OptionsFind.FindNullPrompt = "Ara...";
-        view.RowHeight = 28;
+        view.OptionsFind.FindNullPrompt = "Tabloda ara...";
+        view.RowHeight = 30;
         view.Appearance.HeaderPanel.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
         view.Appearance.HeaderPanel.Options.UseFont = true;
     }

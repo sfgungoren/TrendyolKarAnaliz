@@ -56,9 +56,9 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
             kpiPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
         kpiPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-        kpiPanel.Controls.Add(UiYardimcisi.KpiKartOlustur("TOPLAM CİRO", UiYardimcisi.RenkMavi, out _lblCiro, out _lblCiroAlt), 0, 0);
+        kpiPanel.Controls.Add(UiYardimcisi.KpiKartOlustur("TOPLAM CİRO", UiYardimcisi.RenkTrendyolTuruncu, out _lblCiro, out _lblCiroAlt), 0, 0);
         kpiPanel.Controls.Add(UiYardimcisi.KpiKartOlustur("TAHMİNİ NET KÂR", UiYardimcisi.RenkYesil, out _lblNetKar, out _lblNetKarAlt), 1, 0);
-        kpiPanel.Controls.Add(UiYardimcisi.KpiKartOlustur("BEKLEYEN HAKEDİŞ", UiYardimcisi.RenkTuruncu, out _lblBekleyen, out _lblBekleyenAlt), 2, 0);
+        kpiPanel.Controls.Add(UiYardimcisi.KpiKartOlustur("BEKLEYEN HAKEDİŞ", UiYardimcisi.RenkMavi, out _lblBekleyen, out _lblBekleyenAlt), 2, 0);
         kpiPanel.Controls.Add(UiYardimcisi.KpiKartOlustur("VADESİ GEÇMİŞ HAKEDİŞ", UiYardimcisi.RenkKirmizi, out _lblGecmis, out _lblGecmisAlt), 3, 0);
 
         // 2. Grafikler (Sol: Bar Chart, Sağ: Doughnut Chart)
@@ -73,13 +73,20 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
         grafikPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
         grafikPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-        _chartEnKarli = new ChartControl { Dock = DockStyle.Fill };
+        _chartEnKarli = new ChartControl
+        {
+            Dock = DockStyle.Fill,
+            BackColor = UiYardimcisi.RenkZeminKoyu
+        };
+        _chartEnKarli.BorderOptions.Visibility = DefaultBoolean.False;
         _chartEnKarli.Titles.Add(new ChartTitle
         {
             Text = "En Kârlı Ürünler (Net Kâr ₺)",
-            Font = new Font("Segoe UI", 10.5F, FontStyle.Bold)
+            Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
+            TextColor = UiYardimcisi.RenkMetinAna
         });
         _chartEnKarli.Legend.Visibility = DefaultBoolean.False;
+        KoyuPaletUygula(_chartEnKarli);
 
         var grpBar = new GroupControl
         {
@@ -89,12 +96,19 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
         };
         grpBar.Controls.Add(_chartEnKarli);
 
-        _chartGiderDagilimi = new ChartControl { Dock = DockStyle.Fill };
+        _chartGiderDagilimi = new ChartControl
+        {
+            Dock = DockStyle.Fill,
+            BackColor = UiYardimcisi.RenkZeminKoyu
+        };
+        _chartGiderDagilimi.BorderOptions.Visibility = DefaultBoolean.False;
         _chartGiderDagilimi.Titles.Add(new ChartTitle
         {
             Text = "Sipariş Gider Dağılımı",
-            Font = new Font("Segoe UI", 10.5F, FontStyle.Bold)
+            Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
+            TextColor = UiYardimcisi.RenkMetinAna
         });
+        KoyuPaletUygula(_chartGiderDagilimi);
 
         var grpPie = new GroupControl
         {
@@ -174,12 +188,20 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
         }
         barSerisi.LabelsVisibility = DefaultBoolean.True;
         barSerisi.Label.TextPattern = "{V:N1} ₺";
+        barSerisi.Label.TextColor = UiYardimcisi.RenkMetinAna;
+        barSerisi.Label.BackColor = Color.Transparent;
+        barSerisi.Label.Border.Visibility = DefaultBoolean.False;
         _chartEnKarli.Series.Add(barSerisi);
 
         if (_chartEnKarli.Diagram is XYDiagram xy)
         {
+            xy.DefaultPane.BackColor = UiYardimcisi.RenkZeminKoyu;
+            xy.DefaultPane.BorderVisible = false;
             xy.AxisY.Label.TextPattern = "{V:N0} ₺";
+            xy.AxisY.Label.TextColor = UiYardimcisi.RenkMetinIkincil;
+            xy.AxisY.GridLines.Color = Color.FromArgb(52, 57, 68);
             xy.AxisX.Label.Angle = -15;
+            xy.AxisX.Label.TextColor = UiYardimcisi.RenkMetinAna;
         }
 
         // Doughnut Chart: Gider Dağılımı
@@ -202,15 +224,22 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
             pieSerisi.Points.Add(new SeriesPoint(ad, (double)tutar));
         }
 
-        pieSerisi.Label.TextPattern = "{A}: {VP:P1}";
+        pieSerisi.Label.TextPattern = "{VP:P1}";
+        pieSerisi.Label.TextColor = UiYardimcisi.RenkMetinAna;
+        pieSerisi.Label.BackColor = Color.FromArgb(45, 49, 58);
         pieSerisi.LegendTextPattern = "{A} ({V:N0} ₺)";
         if (pieSerisi.View is DoughnutSeriesView doughnutView)
         {
-            doughnutView.HoleRadiusPercent = 45;
+            doughnutView.HoleRadiusPercent = 48;
+            doughnutView.Border.Color = UiYardimcisi.RenkZeminKoyu;
+            doughnutView.Border.Visibility = DefaultBoolean.True;
         }
 
         _chartGiderDagilimi.Series.Add(pieSerisi);
         _chartGiderDagilimi.Legend.Visibility = DefaultBoolean.True;
+        _chartGiderDagilimi.Legend.BackColor = UiYardimcisi.RenkZeminKoyu;
+        _chartGiderDagilimi.Legend.TextColor = UiYardimcisi.RenkMetinAna;
+        _chartGiderDagilimi.Legend.Border.Visibility = DefaultBoolean.False;
         _chartGiderDagilimi.Legend.AlignmentHorizontal = LegendAlignmentHorizontal.RightOutside;
         _chartGiderDagilimi.Legend.AlignmentVertical = LegendAlignmentVertical.Center;
 
@@ -232,5 +261,21 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
         if (_viewEnKarli.Columns[nameof(UrunKarOzetDto.StokAdedi)] is { } stokCol)
             stokCol.Caption = "Stok";
         _viewEnKarli.BestFitColumns();
+    }
+
+    private static void KoyuPaletUygula(ChartControl chart)
+    {
+        var palet = new Palette("TrendyolDarkSaaS",
+        [
+            new PaletteEntry(UiYardimcisi.RenkTrendyolTuruncu, UiYardimcisi.RenkTrendyolTuruncu),
+            new PaletteEntry(UiYardimcisi.RenkYesil, UiYardimcisi.RenkYesil),
+            new PaletteEntry(UiYardimcisi.RenkMavi, UiYardimcisi.RenkMavi),
+            new PaletteEntry(UiYardimcisi.RenkTuruncu, UiYardimcisi.RenkTuruncu),
+            new PaletteEntry(UiYardimcisi.RenkMor, UiYardimcisi.RenkMor),
+            new PaletteEntry(UiYardimcisi.RenkKirmizi, UiYardimcisi.RenkKirmizi),
+            new PaletteEntry(Color.FromArgb(6, 182, 212), Color.FromArgb(6, 182, 212))
+        ]);
+        chart.PaletteRepository.Add("TrendyolDarkSaaS", palet);
+        chart.PaletteName = "TrendyolDarkSaaS";
     }
 }

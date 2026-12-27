@@ -1,6 +1,7 @@
 using TrendyolKarAnaliz.Business.Services.AI;
 using TrendyolKarAnaliz.Business.Services.Campaigns;
 using TrendyolKarAnaliz.Business.Services.Cargo;
+using TrendyolKarAnaliz.Business.Services.Trendyol;
 using TrendyolKarAnaliz.DataAccess.Context;
 
 namespace TrendyolKarAnaliz.Business.Services;
@@ -21,6 +22,8 @@ public sealed class ServisKapsami : IDisposable, IAsyncDisposable
     public IRaporServisi RaporServisi { get; }
     public IAyarlarVeTarifeServisi AyarlarServisi { get; }
     public IYapayZekaServisi YapayZekaServisi { get; }
+    public ITrendyolApiServisi TrendyolApiServisi { get; }
+    public ITrendyolEntegrasyonServisi TrendyolEntegrasyonServisi { get; }
 
     public ServisKapsami(string? databasePath = null)
     {
@@ -37,6 +40,8 @@ public sealed class ServisKapsami : IDisposable, IAsyncDisposable
         RaporServisi = new RaporServisi(_context, KarServisi, HakedisServisi);
         AyarlarServisi = new AyarlarVeTarifeServisi(_context);
         YapayZekaServisi = new GeminiYapayZekaServisi();
+        TrendyolApiServisi = new TrendyolApiServisi();
+        TrendyolEntegrasyonServisi = new TrendyolEntegrasyonServisi(_context, TrendyolApiServisi, KarServisi, SetServisi);
     }
 
     public void Dispose() => _context.Dispose();

@@ -1,0 +1,496 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using TrendyolKarAnaliz.Business.DTOs;
+using TrendyolKarAnaliz.Business.Exceptions;
+using TrendyolKarAnaliz.DataAccess.Seed;
+using TrendyolKarAnaliz.Entities.Enums;
+
+namespace TrendyolKarAnaliz.Business.Services.Trendyol;
+
+/// <summary>
+/// Gerçek Trendyol Partner API istemcisi (Basic Auth, SelfIntegration User-Agent, 15 günlük dilimleme ve 500ms hız sınırı).
+/// </summary>
+public class TrendyolApiServisi : ITrendyolApiServisi
+{
+    public const string BaseUrl = "https://api.trendyol.com/integration";
+    private const int DilimGunSayisi = 15;
+
+    private static readonly HttpClient SharedHttpClient = new()
+    {
+        Timeout = TimeSpan.FromSeconds(45)
+    };
+
+    private readonly HttpClient _httpClient;
+    private readonly int _rateLimitBeklemeMs;
+
+    public TrendyolApiServisi(HttpClient? httpClient = null, int rateLimitBeklemeMs = 500)
+    {
+        _httpClient = httpClient ?? SharedHttpClient;
+        _rateLimitBeklemeMs = Math.Max(0, rateLimitBeklemeMs);
+    }
+
+    public async Task<(bool Basarili, string Mesaj)> BaglantiTestEtAsync(
+        string supplierId,
+        string apiKey,
+        string apiSecret,
+        CancellationToken cancellationToken = default)
+    {
+        KimlikBilgileriniDogrula(supplierId, apiKey, apiSecret);
+
+        var url = $"{BaseUrl}/product/sellers/{Uri.EscapeDataString(supplierId.Trim())}/products?page=0&size=1";
+        using var doc = await GetJsonAsync(url, supplierId, apiKey, apiSecret, cancellationToken);
+
+        var toplamUrun = OkuInt(doc.RootElement, "totalElements") ?? 0;
+        return (true, $"Trendyol Partner API bağlantısı doğrulandı. Hesapta {toplamUrun:N0} ürün kaydı bulundu.");
+    }
+
+    public async Task<List<TrendyolUrunDto>> UrunleriCekAsync(
+        string supplierId,
+        string apiKey,
+        string apiSecret,
+        IProgress<string>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        KimlikBilgileriniDogrula(supplierId, apiKey, apiSecret);
+
+        var sonuc = new List<TrendyolUrunDto>();
+        var sid = Uri.EscapeDataString(supplierId.Trim());
+        var page = 0;
+        var totalPages = 1;
+
+        while (page < totalPages)
+        {
+            if (page > 0 && _rateLimitBeklemeMs > 0)
+                await Task.Delay(_rateLimitBeklemeMs, cancellationToken);
+
+            var url = $"{BaseUrl}/product/sellers/{sid}/products?page={page}&size=100";
+            progress?.Report($"Trendyol ürünleri çekiliyor (Sayfa {page + 1}/{Math.Max(1, totalPages)})...");
+
+            using var doc = await GetJsonAsync(url, supplierId, apiKey, apiSecret, cancellationToken);
+            totalPages = OkuInt(doc.RootElement, "totalPages") ?? 1;
+
+            if (!doc.RootElement.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
+                break;
+
+            var sayfaAdedi = 0;
+            foreach (var item in content.EnumerateArray())
+            {
+                sayfaAdedi++;
+                var sku = OkuString(item, "stockCode")
+                          ?? OkuString(item, "barcode")
+                          ?? OkuString(item, "productMainId");
+
+                if (string.IsNullOrWhiteSpace(sku))
+                    continue;
+
+                var satisFiyati = OkuDecimal(item, "salePrice") ?? OkuDecimal(item, "listPrice") ?? 0m;
+                if (satisFiyati <= 0)
+                    continue;
+
+                var desi = OkuDecimal(item, "dimensionalWeight") ?? 1m;
+                if (desi <= 0) desi = 1m;
+
+                sonuc.Add(new TrendyolUrunDto
+                {
+                    Sku = sku.Trim(),
+                    Baslik = OkuString(item, "title") ?? sku.Trim(),
+                    Kategori = OkuString(item, "categoryName") ?? "Genel",
+                    Marka = OkuString(item, "brand"),
+                    SatisFiyati = satisFiyati,
+                    StokAdedi = Math.Max(0, OkuInt(item, "quantity") ?? 0),
+                    Desi = desi,
+                    KomisyonOrani = OkuDecimal(item, "commissionRate"),
+                    AktifMi = !(OkuBool(item, "archived") ?? false)
+                });
+            }
+
+            if (sayfaAdedi == 0)
+                break;
+
+            page++;
+        }
+
+        return sonuc;
+    }
+
+    public async Task<List<TrendyolSiparisDto>> SiparisleriCekAsync(
+        string supplierId,
+        string apiKey,
+        string apiSecret,
+        DateTime baslangic,
+        DateTime bitis,
+        IProgress<string>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        KimlikBilgileriniDogrula(supplierId, apiKey, apiSecret);
+
+        if (bitis < baslangic)
+            throw new ArgumentException("Bitiş tarihi başlangıç tarihinden önce olamaz.", nameof(bitis));
+
+        var sonuc = new List<TrendyolSiparisDto>();
+        var sid = Uri.EscapeDataString(supplierId.Trim());
+        var dilimler = TarihDilimlerineAyir(baslangic, bitis, DilimGunSayisi);
+        var istekSayisi = 0;
+
+        for (var d = 0; d < dilimler.Count; d++)
+        {
+            var (dilimBas, dilimBit) = dilimler[d];
+            var startMs = UnixMs(dilimBas);
+            var endMs = UnixMs(dilimBit);
+            var page = 0;
+            var totalPages = 1;
+
+            while (page < totalPages)
+            {
+                if (istekSayisi > 0 && _rateLimitBeklemeMs > 0)
+                    await Task.Delay(_rateLimitBeklemeMs, cancellationToken);
+
+                var url = $"{BaseUrl}/order/sellers/{sid}/orders?startDate={startMs}&endDate={endMs}&page={page}&size=200";
+                progress?.Report($"Siparişler çekiliyor ({dilimBas:dd.MM.yyyy} - {dilimBit:dd.MM.yyyy}, Sayfa {page + 1})...");
+
+                using var doc = await GetJsonAsync(url, supplierId, apiKey, apiSecret, cancellationToken);
+                istekSayisi++;
+                totalPages = OkuInt(doc.RootElement, "totalPages") ?? 1;
+
+                if (!doc.RootElement.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
+                    break;
+
+                var sayfaAdedi = 0;
+                foreach (var pkg in content.EnumerateArray())
+                {
+                    sayfaAdedi++;
+                    var siparisNo = OkuString(pkg, "orderNumber");
+                    if (string.IsNullOrWhiteSpace(siparisNo))
+                        continue;
+
+                    var orderDateMs = OkuLong(pkg, "orderDate");
+                    var siparisTarihi = orderDateMs.HasValue
+                        ? DateTimeOffset.FromUnixTimeMilliseconds(orderDateMs.Value).LocalDateTime
+                        : dilimBas;
+
+                    var rawStatus = OkuString(pkg, "shipmentPackageStatus") ?? OkuString(pkg, "status") ?? string.Empty;
+                    var durum = SiparisDurumuCoz(rawStatus);
+                    var kargoFirmasi = KargoFirmasiNormalize(OkuString(pkg, "cargoProviderName"));
+                    var totalPrice = OkuDecimal(pkg, "totalPrice") ?? OkuDecimal(pkg, "grossAmount") ?? 0m;
+
+                    var agreedDeliveryMs = OkuLong(pkg, "agreedDeliveryDate");
+                    var originShipMs = OkuLong(pkg, "originShipmentDate");
+                    var zamaninda = !(agreedDeliveryMs.HasValue && originShipMs.HasValue && originShipMs.Value > agreedDeliveryMs.Value);
+
+                    if (pkg.TryGetProperty("lines", out var lines) && lines.ValueKind == JsonValueKind.Array && lines.GetArrayLength() > 0)
+                    {
+                        var satirIdx = 0;
+                        foreach (var line in lines.EnumerateArray())
+                        {
+                            var sku = OkuString(line, "merchantSku")
+                                      ?? OkuString(line, "barcode")
+                                      ?? OkuString(line, "sku")
+                                      ?? "BILINMEYEN-SKU";
+                            var satirFiyat = OkuDecimal(line, "price") ?? OkuDecimal(line, "amount") ?? totalPrice;
+                            if (satirFiyat <= 0) satirFiyat = Math.Max(1m, totalPrice);
+
+                            var benzersizSiparisNo = lines.GetArrayLength() == 1
+                                ? siparisNo.Trim()
+                                : $"{siparisNo.Trim()}-{satirIdx + 1}";
+
+                            sonuc.Add(new TrendyolSiparisDto
+                            {
+                                SiparisNo = benzersizSiparisNo,
+                                UrunSku = sku.Trim(),
+                                UrunBaslik = OkuString(line, "productName") ?? sku.Trim(),
+                                SatisFiyati = satirFiyat,
+                                SiparisTarihi = siparisTarihi,
+                                Durum = durum,
+                                ZamanindaTeslimMi = zamaninda,
+                                KargoFirmasi = kargoFirmasi,
+                                Desi = Math.Max(0.5m, OkuDecimal(line, "dimensionalWeight") ?? 1m)
+                            });
+                            satirIdx++;
+                        }
+                    }
+                    else if (totalPrice > 0)
+                    {
+                        sonuc.Add(new TrendyolSiparisDto
+                        {
+                            SiparisNo = siparisNo.Trim(),
+                            UrunSku = "TY-GENEL",
+                            UrunBaslik = $"Trendyol Sipariş {siparisNo}",
+                            SatisFiyati = totalPrice,
+                            SiparisTarihi = siparisTarihi,
+                            Durum = durum,
+                            ZamanindaTeslimMi = zamaninda,
+                            KargoFirmasi = kargoFirmasi,
+                            Desi = 1m
+                        });
+                    }
+                }
+
+                if (sayfaAdedi == 0)
+                    break;
+
+                page++;
+            }
+        }
+
+        return sonuc;
+    }
+
+    public async Task<List<TrendyolHakedisHareketiDto>> HakedisleriCekAsync(
+        string supplierId,
+        string apiKey,
+        string apiSecret,
+        DateTime baslangic,
+        DateTime bitis,
+        IProgress<string>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        KimlikBilgileriniDogrula(supplierId, apiKey, apiSecret);
+
+        if (bitis < baslangic)
+            throw new ArgumentException("Bitiş tarihi başlangıç tarihinden önce olamaz.", nameof(bitis));
+
+        var sonuc = new List<TrendyolHakedisHareketiDto>();
+        var sid = Uri.EscapeDataString(supplierId.Trim());
+        var dilimler = TarihDilimlerineAyir(baslangic, bitis, DilimGunSayisi);
+        var istekSayisi = 0;
+
+        foreach (var (dilimBas, dilimBit) in dilimler)
+        {
+            var startMs = UnixMs(dilimBas);
+            var endMs = UnixMs(dilimBit);
+            var page = 0;
+            var totalPages = 1;
+
+            while (page < totalPages)
+            {
+                if (istekSayisi > 0 && _rateLimitBeklemeMs > 0)
+                    await Task.Delay(_rateLimitBeklemeMs, cancellationToken);
+
+                var url = $"{BaseUrl}/finance/che/sellers/{sid}/settlements" +
+                          $"?startDate={startMs}&endDate={endMs}&transactionType=Sale,Return,Discount,Coupon,ProvisionPositive,ProvisionNegative&page={page}&size=500";
+                progress?.Report($"Hakediş (settlements) çekiliyor ({dilimBas:dd.MM.yyyy} - {dilimBit:dd.MM.yyyy}, Sayfa {page + 1})...");
+
+                using var doc = await GetJsonAsync(url, supplierId, apiKey, apiSecret, cancellationToken);
+                istekSayisi++;
+                totalPages = OkuInt(doc.RootElement, "totalPages") ?? 1;
+
+                if (!doc.RootElement.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
+                    break;
+
+                var sayfaAdedi = 0;
+                foreach (var item in content.EnumerateArray())
+                {
+                    sayfaAdedi++;
+                    var siparisNo = OkuString(item, "orderNumber");
+                    if (string.IsNullOrWhiteSpace(siparisNo))
+                        continue;
+
+                    var txDateMs = OkuLong(item, "transactionDate");
+                    var payDateMs = OkuLong(item, "paymentDate");
+
+                    sonuc.Add(new TrendyolHakedisHareketiDto
+                    {
+                        SiparisNo = siparisNo.Trim(),
+                        IslemTipi = OkuString(item, "transactionType") ?? "Sale",
+                        AlacakTutari = OkuDecimal(item, "credit") ?? 0m,
+                        BorcTutari = OkuDecimal(item, "debt") ?? 0m,
+                        KomisyonOrani = OkuDecimal(item, "commissionRate"),
+                        KomisyonTutari = OkuDecimal(item, "commissionAmount"),
+                        IslemTarihi = txDateMs.HasValue
+                            ? DateTimeOffset.FromUnixTimeMilliseconds(txDateMs.Value).LocalDateTime
+                            : dilimBas,
+                        OdemeTarihi = payDateMs.HasValue
+                            ? DateTimeOffset.FromUnixTimeMilliseconds(payDateMs.Value).LocalDateTime
+                            : null
+                    });
+                }
+
+                if (sayfaAdedi == 0)
+                    break;
+
+                page++;
+            }
+        }
+
+        return sonuc;
+    }
+
+    private async Task<JsonDocument> GetJsonAsync(
+        string url,
+        string supplierId,
+        string apiKey,
+        string apiSecret,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        var token = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{apiKey.Trim()}:{apiSecret.Trim()}"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", token);
+        request.Headers.TryAddWithoutValidation("User-Agent", $"{supplierId.Trim()} - SelfIntegration");
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await _httpClient.SendAsync(request, cancellationToken);
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TrendyolApiException("Trendyol Partner API isteği zaman aşımına uğradı. İnternet bağlantınızı kontrol edin.", ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new TrendyolApiException($"Trendyol Partner API sunucusuna bağlanılamadı: {ex.Message}", ex);
+        }
+
+        using (response)
+        {
+            var statusCode = (int)response.StatusCode;
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                throw new TrendyolApiException(
+                    $"Trendyol API kimlik doğrulama/yetki hatası (HTTP {statusCode}). Supplier ID, API Key ve API Secret bilgilerinizi kontrol edin.",
+                    statusCode);
+            }
+
+            if (response.StatusCode == (HttpStatusCode)429)
+            {
+                throw new TrendyolApiException(
+                    "Trendyol API hız sınırı (HTTP 429 Too Many Requests) aşıldı. Lütfen kısa süre bekleyip tekrar deneyin.",
+                    statusCode);
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var kisaGovde = body.Length > 220 ? body[..220] : body;
+                throw new TrendyolApiException(
+                    $"Trendyol API isteği başarısız oldu (HTTP {statusCode}): {kisaGovde}",
+                    statusCode);
+            }
+
+            try
+            {
+                return JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+            }
+            catch (JsonException ex)
+            {
+                throw new TrendyolApiException("Trendyol API JSON yanıtı ayrıştırılamadı.", ex, statusCode);
+            }
+        }
+    }
+
+    private static void KimlikBilgileriniDogrula(string supplierId, string apiKey, string apiSecret)
+    {
+        if (string.IsNullOrWhiteSpace(supplierId) ||
+            string.IsNullOrWhiteSpace(apiKey) ||
+            string.IsNullOrWhiteSpace(apiSecret))
+        {
+            throw new TrendyolApiException(
+                "Trendyol Supplier ID, API Key ve API Secret alanlarının tamamı doldurulmalıdır.");
+        }
+    }
+
+    private static List<(DateTime Baslangic, DateTime Bitis)> TarihDilimlerineAyir(
+        DateTime baslangic,
+        DateTime bitis,
+        int gunDilimi)
+    {
+        var dilimler = new List<(DateTime, DateTime)>();
+        var cur = baslangic.Date;
+        var son = bitis.Date.AddDays(1).AddTicks(-1);
+
+        while (cur <= son)
+        {
+            var next = cur.AddDays(gunDilimi).AddTicks(-1);
+            if (next > son) next = son;
+            dilimler.Add((cur, next));
+            cur = cur.AddDays(gunDilimi);
+        }
+
+        return dilimler;
+    }
+
+    private static long UnixMs(DateTime dt) =>
+        new DateTimeOffset(dt.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(dt, DateTimeKind.Local) : dt)
+            .ToUnixTimeMilliseconds();
+
+    private static SiparisDurumu SiparisDurumuCoz(string raw) => raw.Trim().ToLowerInvariant() switch
+    {
+        "delivered" => SiparisDurumu.TeslimEdildi,
+        "shipped" or "invoiced" => SiparisDurumu.Kargoda,
+        "created" or "picking" or "awaiting" => SiparisDurumu.Hazirlaniyor,
+        "returned" or "undelivered" => SiparisDurumu.IadeEdildi,
+        "cancelled" or "canceled" => SiparisDurumu.Iptal,
+        _ => SiparisDurumu.TeslimEdildi
+    };
+
+    private static string KargoFirmasiNormalize(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return "TEX";
+
+        var t = raw.Trim();
+        if (t.Contains("Trendyol Express", StringComparison.OrdinalIgnoreCase) || t.Contains("TEX", StringComparison.OrdinalIgnoreCase))
+            return "TEX";
+        if (t.Contains("Yurtiçi", StringComparison.OrdinalIgnoreCase))
+            return "Yurtiçi (YK)";
+        if (t.Contains("Aras", StringComparison.OrdinalIgnoreCase))
+            return "Aras";
+        if (t.Contains("Sürat", StringComparison.OrdinalIgnoreCase))
+            return "Sürat";
+        if (t.Contains("PTT", StringComparison.OrdinalIgnoreCase))
+            return "PTT";
+        if (t.Contains("Kolay Gelsin", StringComparison.OrdinalIgnoreCase))
+            return "Kolay Gelsin";
+        if (t.Contains("DHL", StringComparison.OrdinalIgnoreCase) || t.Contains("MNG", StringComparison.OrdinalIgnoreCase))
+            return "DHL eCommerce";
+        if (t.Contains("Horoz", StringComparison.OrdinalIgnoreCase))
+            return "Horoz";
+        if (t.Contains("CEVA", StringComparison.OrdinalIgnoreCase))
+            return "CEVA";
+
+        return DataSeeder.NormalizeCarrierName(t);
+    }
+
+    private static string? OkuString(JsonElement el, string prop) =>
+        el.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static int? OkuInt(JsonElement el, string prop)
+    {
+        if (!el.TryGetProperty(prop, out var v)) return null;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i)) return i;
+        if (v.ValueKind == JsonValueKind.String && int.TryParse(v.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s)) return s;
+        return null;
+    }
+
+    private static long? OkuLong(JsonElement el, string prop)
+    {
+        if (!el.TryGetProperty(prop, out var v)) return null;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var l)) return l;
+        if (v.ValueKind == JsonValueKind.String && long.TryParse(v.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s)) return s;
+        return null;
+    }
+
+    private static decimal? OkuDecimal(JsonElement el, string prop)
+    {
+        if (!el.TryGetProperty(prop, out var v)) return null;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetDecimal(out var d)) return d;
+        if (v.ValueKind == JsonValueKind.String && decimal.TryParse(v.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var s)) return s;
+        return null;
+    }
+
+    private static bool? OkuBool(JsonElement el, string prop)
+    {
+        if (!el.TryGetProperty(prop, out var v)) return null;
+        return v.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => null
+        };
+    }
+}

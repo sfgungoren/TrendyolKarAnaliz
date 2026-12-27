@@ -77,7 +77,7 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
             AutoScroll = true
         };
 
-        var btnEkle = ButonOlustur("Yeni Ürün", UiYardimcisi.RenkMavi, async () => await YeniUrunAsync());
+        var btnEkle = ButonOlustur("Yeni Ürün", UiYardimcisi.RenkTrendyolTuruncu, async () => await YeniUrunAsync());
         var btnDuzenle = ButonOlustur("Düzenle", UiYardimcisi.RenkKoyuGri, async () => await SeciliUrunDuzenleAsync());
         var btnSil = ButonOlustur("Sil", UiYardimcisi.RenkKirmizi, async () => await SeciliUrunSilAsync());
         var btnStok = ButonOlustur("Stok Güncelle", UiYardimcisi.RenkTuruncu, async () => await StokGuncelleAsync());
@@ -124,7 +124,7 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
             Appearance =
             {
                 Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-                ForeColor = UiYardimcisi.RenkMavi,
+                ForeColor = UiYardimcisi.RenkTrendyolTuruncu,
                 Options = { UseFont = true, UseForeColor = true }
             }
         };
@@ -149,7 +149,7 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
         _pnlNetKar.Dock = DockStyle.Fill;
         _pnlNetKar.Height = 46;
         _pnlNetKar.BorderStyle = BorderStyles.Simple;
-        _pnlNetKar.Appearance.BackColor = Color.FromArgb(240, 253, 244);
+        _pnlNetKar.Appearance.BackColor = UiYardimcisi.RenkKartZemin;
         _pnlNetKar.Appearance.Options.UseBackColor = true;
         _lblNetKarDeger.Dock = DockStyle.Fill;
         _lblNetKarDeger.AutoSizeMode = LabelAutoSizeMode.None;
@@ -345,9 +345,9 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
 
             var pozitif = kirilim.NetKar >= 0;
             _pnlNetKar.Appearance.BackColor = pozitif
-                ? Color.FromArgb(220, 252, 231)
-                : Color.FromArgb(254, 226, 226);
-            _lblNetKarDeger.Appearance.ForeColor = pozitif ? UiYardimcisi.RenkYesil : UiYardimcisi.RenkKirmizi;
+                ? UiYardimcisi.RenkYesilZemin
+                : UiYardimcisi.RenkKirmiziZemin;
+            _lblNetKarDeger.Appearance.ForeColor = pozitif ? UiYardimcisi.RenkYesilMetin : UiYardimcisi.RenkKirmiziMetin;
             _lblNetKarDeger.Appearance.Options.UseForeColor = true;
             _lblNetKarDeger.Text = $"NET KÂR: {kirilim.NetKar:N2} ₺  (Marj: %{kirilim.NetKarMarjiYuzde:N2})";
 
@@ -524,7 +524,7 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
         {
             Text = etiket,
             Dock = DockStyle.Fill,
-            Appearance = { ForeColor = Color.FromArgb(71, 85, 105), Options = { UseForeColor = true } }
+            Appearance = { ForeColor = UiYardimcisi.RenkMetinIkincil, Options = { UseForeColor = true } }
         };
         degerLbl.Dock = DockStyle.Fill;
         degerLbl.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);

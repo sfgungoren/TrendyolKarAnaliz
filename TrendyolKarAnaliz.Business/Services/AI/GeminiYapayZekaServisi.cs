@@ -154,22 +154,14 @@ public class GeminiYapayZekaServisi : IYapayZekaServisi
     }
 
     /// <summary>
-    /// Yerel appsettings.Local.json dosyasına (yalnızca .gitignore kapsamındaki yerel dosya) Gemini API anahtarını kaydeder.
+    /// Yerel appsettings.Local.json dosyasına (mevcut diğer Trendyol ayarlarını koruyarak) Gemini API anahtarını kaydeder.
     /// </summary>
     public static string YerelApiAnahtariniKaydet(string apiKey)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
             throw new ArgumentException("API anahtarı boş olamaz.", nameof(apiKey));
 
-        var hedefDizin = ProjeKokDizininiBul() ?? AppContext.BaseDirectory;
-        var dosyaYolu = Path.Combine(hedefDizin, LocalConfigFileName);
-
-        var json = JsonSerializer.Serialize(
-            new Dictionary<string, string> { ["GeminiApiKey"] = apiKey.Trim() },
-            new JsonSerializerOptions { WriteIndented = true });
-
-        File.WriteAllText(dosyaYolu, json, Encoding.UTF8);
-        return dosyaYolu;
+        return YerelYapilandirmaServisi.Guncelle(cfg => cfg.GeminiApiKey = apiKey.Trim());
     }
 
     /// <summary>

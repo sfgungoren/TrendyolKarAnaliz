@@ -65,8 +65,8 @@ public class HakedisControl : XtraUserControl, IVeriYenilenebilir
             kpiPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
         kpiPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-        kpiPanel.Controls.Add(UiYardimcisi.KpiKartOlustur("TOPLAM BEKLENEN HAKEDİŞ", UiYardimcisi.RenkMavi, out _lblToplamBeklenen, out _lblToplamAlt), 0, 0);
-        kpiPanel.Controls.Add(UiYardimcisi.KpiKartOlustur("VADESİ GELMEMİŞ BEKLEYEN", UiYardimcisi.RenkTuruncu, out _lblBekleyen, out _lblBekleyenAlt), 1, 0);
+        kpiPanel.Controls.Add(UiYardimcisi.KpiKartOlustur("TOPLAM BEKLENEN HAKEDİŞ", UiYardimcisi.RenkTrendyolTuruncu, out _lblToplamBeklenen, out _lblToplamAlt), 0, 0);
+        kpiPanel.Controls.Add(UiYardimcisi.KpiKartOlustur("VADESİ GELMEMİŞ BEKLEYEN", UiYardimcisi.RenkMavi, out _lblBekleyen, out _lblBekleyenAlt), 1, 0);
         kpiPanel.Controls.Add(UiYardimcisi.KpiKartOlustur("VADESİ GEÇMİŞ (RİSKLİ)", UiYardimcisi.RenkKirmizi, out _lblGecmis, out _lblGecmisAlt), 2, 0);
         kpiPanel.Controls.Add(UiYardimcisi.KpiKartOlustur("MUTABIK TAHSİLAT", UiYardimcisi.RenkYesil, out _lblMutabik, out _lblMutabikAlt), 3, 0);
 
@@ -117,18 +117,18 @@ public class HakedisControl : XtraUserControl, IVeriYenilenebilir
 
             if (satir.VadesiGecmisMi)
             {
-                e.Appearance.BackColor = Color.FromArgb(254, 226, 226); // Açık kırmızı
-                e.Appearance.ForeColor = Color.FromArgb(153, 27, 27);
+                e.Appearance.BackColor = UiYardimcisi.RenkKirmiziZemin;
+                e.Appearance.ForeColor = UiYardimcisi.RenkKirmiziMetin;
             }
             else if (satir.MutabikMi)
             {
-                e.Appearance.BackColor = Color.FromArgb(220, 252, 231); // Açık yeşil
-                e.Appearance.ForeColor = Color.FromArgb(22, 101, 52);
+                e.Appearance.BackColor = UiYardimcisi.RenkYesilZemin;
+                e.Appearance.ForeColor = UiYardimcisi.RenkYesilMetin;
             }
             else if (satir.Durum is SiparisDurumu.IadeEdildi or SiparisDurumu.Iptal)
             {
-                e.Appearance.BackColor = Color.FromArgb(243, 244, 246);
-                e.Appearance.ForeColor = Color.FromArgb(100, 116, 139);
+                e.Appearance.BackColor = UiYardimcisi.RenkGriZemin;
+                e.Appearance.ForeColor = UiYardimcisi.RenkMetinIkincil;
             }
         };
         _viewHakedis.DoubleClick += async (_, _) => await MutabakatAcAsync();

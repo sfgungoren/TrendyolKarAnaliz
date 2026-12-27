@@ -14,6 +14,8 @@ public interface IRaporServisi
         int enKarliLimit = 5,
         int dusukStokEsigi = 20,
         CancellationToken cancellationToken = default);
+
+    Task<BildirimOzetDto> BildirimOzetiGetirAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -151,6 +153,39 @@ public class RaporServisi : IRaporServisi
                 .OrderBy(u => u.NetKar)
                 .Take(enKarliLimit)
                 .ToList()
+        };
+    }
+
+    public async Task<BildirimOzetDto> BildirimOzetiGetirAsync(CancellationToken cancellationToken = default)
+    {
+        var bugun = DateTime.Today;
+
+        var stokSifir = await _context.Urunler
+            .AsNoTracking()
+            .Where(u => u.AktifMi && u.StokAdedi <= 0)
+            .OrderBy(u => u.TrendyolSku)
+            .Select(u => $"[{u.TrendyolSku}] {u.Baslik} — Stok: 0")
+            .ToListAsync(cancellationToken);
+
+        var vadesiGecmis = await _context.SiparisHakedisleri
+            .AsNoTracking()
+            .Where(s => !s.MutabikMi && s.Durum == SiparisDurumu.TeslimEdildi && s.BeklenenOdemeTarihi < bugun)
+            .OrderBy(s => s.BeklenenOdemeTarihi)
+            .Select(s => $"{s.TrendyolSiparisNo} — Vade: {s.BeklenenOdemeTarihi:dd.MM.yyyy} ({s.BeklenenHakedisTutari:N2} ₺)")
+            .ToListAsync(cancellationToken);
+
+        var zararliKampanyalar = await _context.KampanyaKayitlari
+            .AsNoTracking()
+            .Where(k => k.AktifMi && k.SimuleNetKar < 0)
+            .OrderBy(k => k.SimuleNetKar)
+            .Select(k => $"{k.KampanyaAdi} ({k.KampanyaTipi}) — Simüle Kâr: {k.SimuleNetKar:N2} ₺")
+            .ToListAsync(cancellationToken);
+
+        return new BildirimOzetDto
+        {
+            StokSifirUrunler = stokSifir,
+            VadesiGecmisSiparisler = vadesiGecmis,
+            ZararRiskliKampanyalar = zararliKampanyalar
         };
     }
 

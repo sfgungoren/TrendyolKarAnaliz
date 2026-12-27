@@ -144,7 +144,7 @@ public class KampanyalarControl : XtraUserControl, IVeriYenilenebilir
         };
 
         var btnSimule = new SimpleButton { Text = "Simüle Et", Width = 135, Height = 32 };
-        btnSimule.Appearance.BackColor = UiYardimcisi.RenkMavi;
+        btnSimule.Appearance.BackColor = UiYardimcisi.RenkTrendyolTuruncu;
         btnSimule.Appearance.ForeColor = Color.White;
         btnSimule.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
         btnSimule.Appearance.Options.UseBackColor = true;
@@ -180,12 +180,12 @@ public class KampanyalarControl : XtraUserControl, IVeriYenilenebilir
         _pnlUyariBandi.Visible = false;
         _pnlUyariBandi.Padding = new Padding(10, 6, 10, 6);
         _pnlUyariBandi.BorderStyle = BorderStyles.Simple;
-        _pnlUyariBandi.Appearance.BackColor = Color.FromArgb(254, 226, 226);
+        _pnlUyariBandi.Appearance.BackColor = UiYardimcisi.RenkKirmiziZemin;
         _pnlUyariBandi.Appearance.Options.UseBackColor = true;
 
         _lblUyariBandi.Dock = DockStyle.Fill;
         _lblUyariBandi.AutoSizeMode = LabelAutoSizeMode.Vertical;
-        _lblUyariBandi.Appearance.ForeColor = Color.FromArgb(185, 28, 28);
+        _lblUyariBandi.Appearance.ForeColor = UiYardimcisi.RenkKirmiziMetin;
         _lblUyariBandi.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
         _lblUyariBandi.Appearance.Options.UseForeColor = true;
         _lblUyariBandi.Appearance.Options.UseFont = true;
@@ -194,7 +194,7 @@ public class KampanyalarControl : XtraUserControl, IVeriYenilenebilir
         _pnlSonucNetKar.Dock = DockStyle.Top;
         _pnlSonucNetKar.Height = 48;
         _pnlSonucNetKar.BorderStyle = BorderStyles.Simple;
-        _pnlSonucNetKar.Appearance.BackColor = Color.FromArgb(241, 245, 249);
+        _pnlSonucNetKar.Appearance.BackColor = UiYardimcisi.RenkKartZemin;
         _pnlSonucNetKar.Appearance.Options.UseBackColor = true;
 
         _lblSonucNetKar.Dock = DockStyle.Fill;
@@ -400,9 +400,9 @@ public class KampanyalarControl : XtraUserControl, IVeriYenilenebilir
 
         var pozitif = s.NetKar >= 0;
         _pnlSonucNetKar.Appearance.BackColor = pozitif
-            ? Color.FromArgb(220, 252, 231)
-            : Color.FromArgb(254, 226, 226);
-        _lblSonucNetKar.Appearance.ForeColor = pozitif ? UiYardimcisi.RenkYesil : UiYardimcisi.RenkKirmizi;
+            ? UiYardimcisi.RenkYesilZemin
+            : UiYardimcisi.RenkKirmiziZemin;
+        _lblSonucNetKar.Appearance.ForeColor = pozitif ? UiYardimcisi.RenkYesilMetin : UiYardimcisi.RenkKirmiziMetin;
         _lblSonucNetKar.Appearance.Options.UseForeColor = true;
         _lblSonucNetKar.Text = $"SİMÜLE NET KÂR: {s.NetKar:N2} ₺  (Marj: %{s.NetKarMarjiYuzde:N2})";
 
