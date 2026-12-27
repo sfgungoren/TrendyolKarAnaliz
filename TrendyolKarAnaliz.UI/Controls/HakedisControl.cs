@@ -53,11 +53,11 @@ public class HakedisControl : XtraUserControl, IVeriYenilenebilir
     {
         Padding = new Padding(6);
 
-        // Üst KPI Kartları
+        // Üst KPI Kartları (Dashboard ile aynı ferahlıkta)
         var kpiPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 108,
+            Height = 122,
             ColumnCount = 4,
             RowCount = 1
         };

@@ -33,7 +33,7 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
     // Set Kâr Simülatörü
     private readonly LabelControl _lblSeciliSet = new();
     private readonly SpinEdit _spnSetFiyat = new();
-    private readonly CheckEdit _chkZamaninda = new() { Text = "Zamanında Teslim", Checked = true };
+    private readonly CheckEdit _chkZamaninda = new() { Text = "Zamanında Teslim (Barem Avantajı)", Checked = true };
     private readonly PanelControl _pnlSetNetKar = new();
     private readonly LabelControl _lblSetNetKar = new();
     private readonly MemoEdit _memoSetDetay = new();
@@ -59,6 +59,7 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
             Dock = DockStyle.Fill,
             Padding = new Padding(6)
         };
+        UiYardimcisi.GrupBaslikAyarla(grpOneriler);
 
         var ustBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, WrapContents = false };
         var btnOneriKaydet = new SimpleButton { Text = "Seçili Öneriyi Set Olarak Kaydet", Width = 230, Height = 30 };
@@ -150,13 +151,21 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
         var simGirdiBar = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 74,
+            Height = 78,
             ColumnCount = 3,
+            RowCount = 2,
             Padding = new Padding(0, 6, 0, 4)
         };
-        simGirdiBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120f));
+        simGirdiBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 125f));
         simGirdiBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         simGirdiBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110f));
+        simGirdiBar.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));
+        simGirdiBar.RowStyles.Add(new RowStyle(SizeType.Absolute, 32f));
+
+        _chkZamaninda.Dock = DockStyle.Fill;
+        _chkZamaninda.Properties.AutoWidth = false;
+        _chkZamaninda.Properties.Appearance.TextOptions.HotkeyPrefix = DevExpress.Utils.HKeyPrefix.None;
+        _chkZamaninda.Properties.Appearance.Options.UseTextOptions = true;
 
         _spnSetFiyat.Dock = DockStyle.Fill;
         _spnSetFiyat.Properties.MinValue = 1m;

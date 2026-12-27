@@ -55,6 +55,7 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
             Dock = DockStyle.Fill,
             Padding = new Padding(10)
         };
+        UiYardimcisi.GrupBaslikAyarla(grpAi);
 
         var hizliPanel = new TableLayoutPanel
         {
@@ -157,6 +158,7 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
             Height = 355,
             Padding = new Padding(10)
         };
+        UiYardimcisi.GrupBaslikAyarla(grpSatici);
 
         var ayarTable = new TableLayoutPanel
         {

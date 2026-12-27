@@ -50,7 +50,10 @@ public interface IKarHesaplamaServisi
 /// </summary>
 public class KarHesaplamaServisi : IKarHesaplamaServisi
 {
+    public const decimal VarsayilanGuvenliKomisyonOrani = 18.00m;
+
     private static readonly CultureInfo TurkishCulture = CultureInfo.GetCultureInfo("tr-TR");
+    private static readonly char[] KelimeAyiricilar = [' ', ',', '&', '/', '-', '(', ')', '.', '|'];
 
     private readonly AppDbContext _context;
     private readonly KargoHesaplayiciFabrikasi _kargoFabrikasi;
@@ -108,10 +111,10 @@ public class KarHesaplamaServisi : IKarHesaplamaServisi
         var ayar = await AktifSaticiAyarlariniGetirAsync(cancellationToken);
         var uyarilar = new List<string>();
 
-        // 1. Komisyon (öncelik: Ürün Özel Oranı -> Marka -> Lokasyon/Kadın Girişimci/Seviye/Baz)
-        var (komisyonOrani, _) = await KomisyonOraniBulAsync(urun, ayar, cancellationToken);
-        if (komisyonOrani == 0m && !urun.OzelKomisyonOrani.HasValue)
-            uyarilar.Add($"'{urun.Kategori}' kategorisi için komisyon tarifesi bulunamadı; komisyon %0 alındı.");
+        // 1. Komisyon (Öncelik: Ürün Özel Oranı -> Marka -> Kategori/AltKategori/ÜrünGrubu tam veya kısmi eşleşme -> Güvenli %18 varsayılan)
+        var (komisyonOrani, _, varsayilanKullanildi) = await KomisyonOraniDetayliBulAsync(urun, ayar, cancellationToken);
+        if (varsayilanKullanildi)
+            uyarilar.Add("Kategori tarife tablosunda birebir eşleşmedi, varsayılan %18 komisyon uygulandı.");
 
         var komisyonTutari = Yuvarla(efektifSatisFiyati * (komisyonOrani / 100m));
 
@@ -195,36 +198,74 @@ public class KarHesaplamaServisi : IKarHesaplamaServisi
         SaticiAyarlari ayar,
         CancellationToken cancellationToken = default)
     {
+        var (oran, vade, _) = await KomisyonOraniDetayliBulAsync(urun, ayar, cancellationToken);
+        return (oran, vade);
+    }
+
+    private async Task<(decimal KomisyonOrani, int OdemeVadeGunu, bool VarsayilanKullanildi)> KomisyonOraniDetayliBulAsync(
+        Urun urun,
+        SaticiAyarlari ayar,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(urun);
         ArgumentNullException.ThrowIfNull(ayar);
 
-        var kategoriTarifeleri = await _context.KomisyonTarifeleri
+        var tumTarifeler = await _context.KomisyonTarifeleri
             .AsNoTracking()
-            .Where(k => k.AktifMi && k.Kategori == urun.Kategori)
+            .Where(k => k.AktifMi)
             .ToListAsync(cancellationToken);
 
-        // 1. Öncelik: Ürün üzerinde tanımlı manuel/özel komisyon oranı
+        // 1. Öncelik: Ürün üzerinde tanımlı özel/API komisyon oranı
         if (urun.OzelKomisyonOrani.HasValue)
         {
-            var vade = EnUygunKategoriTarifesiniSec(kategoriTarifeleri, urun)?.OdemeVadeGunu ?? 28;
-            return (urun.OzelKomisyonOrani.Value, vade);
+            var eslesen = EnUygunTarifeyiBul(tumTarifeler, urun);
+            return (urun.OzelKomisyonOrani.Value, eslesen?.OdemeVadeGunu ?? 28, false);
         }
 
-        // 2. Öncelik: Marka eşleşmesi (MarkaAdi içerisinde ürün markası geçiyorsa)
-        if (!string.IsNullOrWhiteSpace(urun.Marka) && kategoriTarifeleri.Count > 0)
+        // 2. Öncelik: Tam kategori eşleşmesi içinde marka override
+        var tamKategoriTarifeleri = tumTarifeler
+            .Where(t => MetinEsitMi(t.Kategori, urun.Kategori))
+            .ToList();
+
+        if (!string.IsNullOrWhiteSpace(urun.Marka) && tamKategoriTarifeleri.Count > 0)
         {
-            var markaSatiri = EnUygunMarkaTarifesiniSec(kategoriTarifeleri, urun);
-            if (markaSatiri?.MarkaKomisyonOrani is decimal markaOrani)
-                return (markaOrani, markaSatiri.OdemeVadeGunu);
+            var markaSatiri = EnUygunMarkaTarifesiniSec(tamKategoriTarifeleri, urun);
+            if (markaSatiri?.MarkaKomisyonOrani is decimal markaOrani && markaOrani > 0)
+                return (markaOrani, markaSatiri.OdemeVadeGunu, false);
         }
 
-        // 3. Öncelik: Kategori / AltKategori / ÜrünGrubu + Satıcı Profili (Lokasyon / Kadın Girişimci / Seviye / Baz)
-        var kategoriSatiri = EnUygunKategoriTarifesiniSec(kategoriTarifeleri, urun);
-        if (kategoriSatiri is null)
-            return (0m, 28);
+        // 3. Öncelik: Tam kategori eşleşmesi
+        if (tamKategoriTarifeleri.Count > 0)
+        {
+            var kategoriSatiri = EnUygunKategoriTarifesiniSec(tamKategoriTarifeleri, urun);
+            if (kategoriSatiri is not null)
+            {
+                var oran = EfektifKomisyonOraniHesapla(kategoriSatiri, ayar);
+                if (oran > 0)
+                    return (oran, kategoriSatiri.OdemeVadeGunu, false);
+            }
+        }
 
-        var efektifOran = EfektifKomisyonOraniHesapla(kategoriSatiri, ayar);
-        return (efektifOran, kategoriSatiri.OdemeVadeGunu);
+        // 4. Öncelik: Trendyol API yaprak kategori adları için Kategori / AltKategori / UrunGrubu üzerinde kısmi (Contains) eşleşme
+        var kismiTarife = KismiEslesmeIleTarifeBul(tumTarifeler, urun);
+        if (kismiTarife is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(urun.Marka) &&
+                !string.IsNullOrWhiteSpace(kismiTarife.MarkaAdi) &&
+                MarkaEslesiyorMu(kismiTarife.MarkaAdi!, urun.Marka!.Trim()) &&
+                kismiTarife.MarkaKomisyonOrani is decimal kismiMarkaOrani &&
+                kismiMarkaOrani > 0)
+            {
+                return (kismiMarkaOrani, kismiTarife.OdemeVadeGunu, false);
+            }
+
+            var oran = EfektifKomisyonOraniHesapla(kismiTarife, ayar);
+            if (oran > 0)
+                return (oran, kismiTarife.OdemeVadeGunu, false);
+        }
+
+        // 5. Güvenli varsayılan: Asla %0 dönmez; varsayılan %18 Trendyol komisyonu uygulanır
+        return (VarsayilanGuvenliKomisyonOrani, 28, true);
     }
 
     /// <summary>
@@ -271,6 +312,14 @@ public class KarHesaplamaServisi : IKarHesaplamaServisi
         };
     }
 
+    private static KomisyonTarifesi? EnUygunTarifeyiBul(List<KomisyonTarifesi> tumTarifeler, Urun urun)
+    {
+        var tam = tumTarifeler.Where(t => MetinEsitMi(t.Kategori, urun.Kategori)).ToList();
+        return tam.Count > 0
+            ? EnUygunKategoriTarifesiniSec(tam, urun)
+            : KismiEslesmeIleTarifeBul(tumTarifeler, urun);
+    }
+
     private static KomisyonTarifesi? EnUygunMarkaTarifesiniSec(
         List<KomisyonTarifesi> kategoriTarifeleri,
         Urun urun)
@@ -284,10 +333,9 @@ public class KarHesaplamaServisi : IKarHesaplamaServisi
         if (markaAdaylari.Count == 0)
             return null;
 
-        // Alt kategori ve ürün grubu eşleşmesine göre en spesifik satırı seç
         return markaAdaylari
-            .OrderByDescending(t => AltKategoriEslesiyorMu(t.AltKategori, urun.AltKategori))
-            .ThenByDescending(t => UrunGrubuEslesiyorMu(t.UrunGrubu, urun.UrunGrubu))
+            .OrderByDescending(t => MetinEsitMi(t.AltKategori, urun.AltKategori))
+            .ThenByDescending(t => IceriyorMu(t.UrunGrubu, urun.UrunGrubu))
             .FirstOrDefault();
     }
 
@@ -298,12 +346,92 @@ public class KarHesaplamaServisi : IKarHesaplamaServisi
         if (kategoriTarifeleri.Count == 0)
             return null;
 
-        // Önce alt kategori + ürün grubu + markasız satır, yoksa aynı kategori/alt kategorideki genel baz satır
         return kategoriTarifeleri
-            .OrderByDescending(t => AltKategoriEslesiyorMu(t.AltKategori, urun.AltKategori))
-            .ThenByDescending(t => UrunGrubuEslesiyorMu(t.UrunGrubu, urun.UrunGrubu))
+            .OrderByDescending(t => MetinEsitMi(t.AltKategori, urun.AltKategori))
+            .ThenByDescending(t => IceriyorMu(t.UrunGrubu, urun.UrunGrubu))
             .ThenByDescending(t => string.IsNullOrWhiteSpace(t.MarkaAdi))
             .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Trendyol API'den gelen yaprak kategori adlarını (ör. "Bebek Uyku Tulumu", "Banyo Havlusu")
+    /// KomisyonTarifeleri tablosundaki Kategori, AltKategori ve UrunGrubu sütunlarıyla kısmi/Contains eşleştirir.
+    /// </summary>
+    private static KomisyonTarifesi? KismiEslesmeIleTarifeBul(List<KomisyonTarifesi> tumTarifeler, Urun urun)
+    {
+        if (tumTarifeler.Count == 0)
+            return null;
+
+        var urunTerimleri = new[] { urun.Kategori, urun.AltKategori, urun.UrunGrubu }
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x!.Trim())
+            .ToList();
+
+        if (urunTerimleri.Count == 0)
+            return null;
+
+        var urunKelimeleri = urunTerimleri
+            .SelectMany(KelimelereAyir)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        KomisyonTarifesi? enIyi = null;
+        var enIyiSkor = 0;
+
+        foreach (var t in tumTarifeler)
+        {
+            var skor = 0;
+
+            foreach (var terim in urunTerimleri)
+            {
+                if (IceriyorMu(t.UrunGrubu, terim) || IceriyorMu(terim, t.UrunGrubu))
+                    skor += 10;
+                if (IceriyorMu(t.AltKategori, terim) || IceriyorMu(terim, t.AltKategori))
+                    skor += 8;
+                if (IceriyorMu(t.Kategori, terim) || IceriyorMu(terim, t.Kategori))
+                    skor += 6;
+            }
+
+            if (skor == 0 && urunKelimeleri.Count > 0)
+            {
+                foreach (var kelime in urunKelimeleri)
+                {
+                    if (IceriyorMu(t.UrunGrubu, kelime)) skor += 4;
+                    if (IceriyorMu(t.AltKategori, kelime)) skor += 3;
+                    if (IceriyorMu(t.Kategori, kelime)) skor += 2;
+                }
+            }
+
+            if (skor > 0)
+            {
+                if (!string.IsNullOrWhiteSpace(urun.Marka) &&
+                    !string.IsNullOrWhiteSpace(t.MarkaAdi) &&
+                    MarkaEslesiyorMu(t.MarkaAdi!, urun.Marka!.Trim()))
+                {
+                    skor += 5;
+                }
+                else if (string.IsNullOrWhiteSpace(t.MarkaAdi))
+                {
+                    skor += 1;
+                }
+
+                if (skor > enIyiSkor)
+                {
+                    enIyiSkor = skor;
+                    enIyi = t;
+                }
+            }
+        }
+
+        // En az anlamlı bir kısmi eşleşme varsa dön (tek zayıf tesadüf hariç)
+        return enIyiSkor >= 3 ? enIyi : null;
+    }
+
+    private static IEnumerable<string> KelimelereAyir(string metin)
+    {
+        return metin
+            .Split(KelimeAyiricilar, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(k => k.Length >= 3 && !k.Equals("ve", StringComparison.OrdinalIgnoreCase) && !k.Equals("ile", StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool MarkaEslesiyorMu(string markaListesi, string arananMarka)
@@ -311,36 +439,31 @@ public class KarHesaplamaServisi : IKarHesaplamaServisi
         var tokens = markaListesi.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         foreach (var token in tokens)
         {
-            if (string.Equals(token, arananMarka, StringComparison.OrdinalIgnoreCase) ||
-                TurkishCulture.CompareInfo.Compare(token, arananMarka, CompareOptions.IgnoreCase) == 0)
-            {
+            if (MetinEsitMi(token, arananMarka))
                 return true;
-            }
         }
 
-        return TurkishCulture.CompareInfo.IndexOf(markaListesi, arananMarka, CompareOptions.IgnoreCase) >= 0;
+        return IceriyorMu(markaListesi, arananMarka);
     }
 
-    private static bool AltKategoriEslesiyorMu(string? tarifeAltKategori, string? urunAltKategori)
+    private static bool MetinEsitMi(string? a, string? b)
     {
-        if (string.IsNullOrWhiteSpace(tarifeAltKategori) || string.IsNullOrWhiteSpace(urunAltKategori))
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b))
             return false;
 
-        return TurkishCulture.CompareInfo.Compare(
-            tarifeAltKategori.Trim(),
-            urunAltKategori.Trim(),
-            CompareOptions.IgnoreCase) == 0;
+        return TurkishCulture.CompareInfo.Compare(a.Trim(), b.Trim(), CompareOptions.IgnoreCase) == 0;
     }
 
-    private static bool UrunGrubuEslesiyorMu(string? tarifeUrunGrubu, string? urunGrubu)
+    private static bool IceriyorMu(string? kaynak, string? aranan)
     {
-        if (string.IsNullOrWhiteSpace(tarifeUrunGrubu) || string.IsNullOrWhiteSpace(urunGrubu))
+        if (string.IsNullOrWhiteSpace(kaynak) || string.IsNullOrWhiteSpace(aranan))
             return false;
 
-        return TurkishCulture.CompareInfo.IndexOf(
-            tarifeUrunGrubu,
-            urunGrubu.Trim(),
-            CompareOptions.IgnoreCase) >= 0;
+        var temizAranan = aranan.Trim();
+        if (temizAranan.Length < 2)
+            return false;
+
+        return TurkishCulture.CompareInfo.IndexOf(kaynak, temizAranan, CompareOptions.IgnoreCase) >= 0;
     }
 
     private static decimal Yuvarla(decimal deger) =>

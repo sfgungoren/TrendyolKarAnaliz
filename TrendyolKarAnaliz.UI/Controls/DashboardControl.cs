@@ -25,6 +25,7 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
 
     private readonly ChartControl _chartEnKarli;
     private readonly ChartControl _chartGiderDagilimi;
+    private readonly GroupControl _grpPie;
     private readonly GridControl _gridEnKarli;
     private readonly GridView _viewEnKarli;
 
@@ -40,7 +41,7 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
             RowCount = 3
         };
         anaLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        anaLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 112f));
+        anaLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 122f));
         anaLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 54f));
         anaLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 46f));
 
@@ -110,16 +111,16 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
         });
         KoyuPaletUygula(_chartGiderDagilimi);
 
-        var grpPie = new GroupControl
+        _grpPie = new GroupControl
         {
             Text = "Gider Kalemleri Oranı",
             Dock = DockStyle.Fill,
             Margin = new Padding(6, 4, 6, 4)
         };
-        grpPie.Controls.Add(_chartGiderDagilimi);
+        _grpPie.Controls.Add(_chartGiderDagilimi);
 
         grafikPanel.Controls.Add(grpBar, 0, 0);
-        grafikPanel.Controls.Add(grpPie, 1, 0);
+        grafikPanel.Controls.Add(_grpPie, 1, 0);
 
         // 3. Alt Özet Grid (En Kârlı Ürünler)
         var grpGrid = new GroupControl
@@ -204,7 +205,14 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
             xy.AxisX.Label.TextColor = UiYardimcisi.RenkMetinAna;
         }
 
-        // Doughnut Chart: Gider Dağılımı
+        // Doughnut Chart: Gider Dağılımı (sipariş yoksa tahmini katalog bazlı gider dağılımı)
+        _chartGiderDagilimi.Titles[0].Text = ozet.GiderDagilimiKatalogTahminiMi
+            ? "Gider Dağılımı (Tahmini Katalog Bazlı)"
+            : "Sipariş Gider Dağılımı";
+        _grpPie.Text = ozet.GiderDagilimiKatalogTahminiMi
+            ? "Gider Kalemleri Oranı (Tahmini Katalog Bazlı)"
+            : "Gider Kalemleri Oranı";
+
         _chartGiderDagilimi.Series.Clear();
         var pieSerisi = new Series("Giderler", ViewType.Doughnut);
         var g = ozet.GiderDagilimi;

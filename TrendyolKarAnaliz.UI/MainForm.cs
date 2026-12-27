@@ -1,9 +1,9 @@
 using System.Text;
+using DevExpress.Utils;
 using DevExpress.Utils.Svg;
-using DevExpress.XtraBars;
-using DevExpress.XtraBars.FluentDesignSystem;
 using DevExpress.XtraBars.Navigation;
 using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraReports.UI;
 using TrendyolKarAnaliz.Business.DTOs;
 using TrendyolKarAnaliz.Business.Services;
@@ -14,16 +14,17 @@ using TrendyolKarAnaliz.UI.Reports;
 namespace TrendyolKarAnaliz.UI;
 
 /// <summary>
-/// Koyu SaaS temalı (#FF6000 aksanlı), 8 modüllü, canlı/demo mod rozetli ve bildirim zilli ana pencere.
+/// Koyu SaaS temalı (#FF6000 aksanlı), 8 modüllü, sabit görünür üst araç çubuklu,
+/// canlı/demo mod rozetli ve bildirim zilli ana uygulama penceresi.
 /// </summary>
-public class MainForm : FluentDesignForm
+public class MainForm : XtraForm
 {
     private readonly AccordionControl _accordion;
-    private readonly FluentDesignFormControl _ustBar;
-    private readonly FluentDesignFormContainer _icerikKonteyneri;
-    private readonly BarStaticItem _lblAktifModul;
-    private readonly BarStaticItem _lblModRozeti;
-    private readonly BarButtonItem _btnBildirimler;
+    private readonly Panel _icerikKonteyneri;
+    private readonly LabelControl _lblAktifModul;
+    private readonly PanelControl _pnlModRozeti;
+    private readonly LabelControl _lblModRozeti;
+    private readonly SimpleButton _btnBildirimler;
 
     private readonly Dictionary<string, XtraUserControl> _moduller = new();
     private string _aktifModulAnahtari = "dashboard";
@@ -34,77 +35,193 @@ public class MainForm : FluentDesignForm
         Text = "Trendyol Satıcı Kâr Analizi, Kampanya Simülasyonu & AI Asistan";
         StartPosition = FormStartPosition.CenterScreen;
         Size = new Size(1440, 860);
-        MinimumSize = new Size(1160, 700);
+        MinimumSize = new Size(1280, 760);
+        WindowState = FormWindowState.Maximized;
 
-        _ustBar = new FluentDesignFormControl
+        // 1. SABİT YÜKSEKLİKLİ, YÜKSEK KONTRASTLI ÜST ARAÇ ÇUBUĞU (Her zaman görünür)
+        var ustHeaderKapsayici = new Panel
         {
             Dock = DockStyle.Top,
-            FluentDesignForm = this
+            Height = 56,
+            BackColor = Color.FromArgb(31, 34, 42)
         };
 
-        var barManager = new BarManager { Form = this };
-        _ustBar.Manager = barManager;
-
-        _lblAktifModul = new BarStaticItem
+        var altTuruncuSerit = new Panel
         {
-            Caption = "  Dashboard (Özet & Grafikler)",
-            Alignment = BarItemLinkAlignment.Left
+            Dock = DockStyle.Bottom,
+            Height = 2,
+            BackColor = UiYardimcisi.RenkTrendyolTuruncu
         };
-        _lblAktifModul.Appearance.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
-        _lblAktifModul.Appearance.ForeColor = UiYardimcisi.RenkMetinAna;
-        _lblAktifModul.Appearance.Options.UseFont = true;
-        _lblAktifModul.Appearance.Options.UseForeColor = true;
 
-        _lblModRozeti = new BarStaticItem
+        var ustBarIcerik = new Panel
         {
-            Caption = "● DEMO MODU",
-            Alignment = BarItemLinkAlignment.Right
+            Dock = DockStyle.Fill,
+            Padding = new Padding(14, 8, 14, 8),
+            BackColor = Color.Transparent
         };
-        _lblModRozeti.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        _lblModRozeti.Appearance.Options.UseFont = true;
 
-        _btnBildirimler = new BarButtonItem(barManager, "Bildirimler (0)")
+        _lblAktifModul = new LabelControl
         {
-            Alignment = BarItemLinkAlignment.Right,
-            PaintStyle = BarItemPaintStyle.CaptionGlyph
+            Text = "Dashboard (Özet & Grafikler)",
+            Dock = DockStyle.Fill,
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Appearance =
+            {
+                Font = new Font("Segoe UI", 11.5F, FontStyle.Bold),
+                ForeColor = UiYardimcisi.RenkMetinAna,
+                TextOptions =
+                {
+                    VAlignment = VertAlignment.Center,
+                    Trimming = Trimming.EllipsisCharacter,
+                    HotkeyPrefix = HKeyPrefix.None
+                },
+                Options = { UseFont = true, UseForeColor = true, UseTextOptions = true }
+            }
         };
-        _btnBildirimler.ImageOptions.SvgImage = IkonYardimcisi.Bildirim(false);
-        _btnBildirimler.ImageOptions.SvgImageSize = new Size(18, 18);
-        _btnBildirimler.ItemClick += (_, _) => BildirimPenceresiAc();
 
-        var btnRapor = new BarButtonItem(barManager, "PDF / Rapor (XtraReport)")
+        var sagAksiyonBar = new FlowLayoutPanel
         {
-            Alignment = BarItemLinkAlignment.Right,
-            PaintStyle = BarItemPaintStyle.CaptionGlyph
+            Dock = DockStyle.Right,
+            AutoSize = true,
+            AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            BackColor = Color.Transparent,
+            Padding = new Padding(0, 1, 0, 0)
         };
-        btnRapor.ImageOptions.SvgImage = IkonYardimcisi.Rapor();
-        btnRapor.ImageOptions.SvgImageSize = new Size(18, 18);
-        btnRapor.ItemClick += async (_, _) => await RaporOnizleAsync();
 
-        var btnYenile = new BarButtonItem(barManager, "Verileri Yenile")
+        // Aktif Mod Rozeti (🟢 CANLI TRENDYOL API / 🟠 DEMO MODU)
+        _pnlModRozeti = new PanelControl
         {
-            Alignment = BarItemLinkAlignment.Right,
-            PaintStyle = BarItemPaintStyle.CaptionGlyph
+            Width = 195,
+            Height = 34,
+            Margin = new Padding(0, 0, 8, 0),
+            BorderStyle = BorderStyles.Simple,
+            Appearance =
+            {
+                BackColor = UiYardimcisi.RenkTuruncuZemin,
+                BorderColor = UiYardimcisi.RenkTrendyolTuruncu,
+                Options = { UseBackColor = true, UseBorderColor = true }
+            }
         };
-        btnYenile.ImageOptions.SvgImage = IkonYardimcisi.Yenile();
-        btnYenile.ImageOptions.SvgImageSize = new Size(18, 18);
-        btnYenile.ItemClick += async (_, _) => await AktifModuluYenileAsync();
+        _lblModRozeti = new LabelControl
+        {
+            Text = "🟠 DEMO MODU",
+            Dock = DockStyle.Fill,
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Appearance =
+            {
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                ForeColor = UiYardimcisi.RenkTuruncuMetin,
+                TextOptions =
+                {
+                    HAlignment = HorzAlignment.Center,
+                    VAlignment = VertAlignment.Center,
+                    HotkeyPrefix = HKeyPrefix.None
+                },
+                Options = { UseFont = true, UseForeColor = true, UseTextOptions = true }
+            }
+        };
+        _pnlModRozeti.Controls.Add(_lblModRozeti);
 
-        barManager.Items.AddRange([_lblAktifModul, _lblModRozeti, _btnBildirimler, btnRapor, btnYenile]);
-        _ustBar.Items.AddRange([_lblAktifModul, _lblModRozeti, _btnBildirimler, btnRapor, btnYenile]);
+        // Bildirim Zili Butonu
+        _btnBildirimler = UstBarButonOlustur(
+            "Bildirimler (0)",
+            148,
+            Color.FromArgb(48, 52, 64),
+            IkonYardimcisi.Bildirim(false));
+        _btnBildirimler.Click += (_, _) => BildirimPenceresiAc();
 
-        // Sol Gezinme Menüsü (3 Grup / 8 Modül + Vektör İkonlar)
-        _accordion = new AccordionControl
+        // PDF / Yazdırılabilir Rapor (XtraReport) Butonu
+        var btnRapor = UstBarButonOlustur(
+            "PDF / Rapor (XtraReport)",
+            230,
+            UiYardimcisi.RenkTrendyolTuruncu,
+            IkonYardimcisi.Rapor());
+        btnRapor.Click += async (_, _) => await RaporOnizleAsync();
+
+        // Verileri Yenile Butonu
+        var btnYenile = UstBarButonOlustur(
+            "Verileri Yenile",
+            136,
+            Color.FromArgb(48, 52, 64),
+            IkonYardimcisi.Yenile());
+        btnYenile.Click += async (_, _) => await AktifModuluYenileAsync();
+
+        sagAksiyonBar.Controls.AddRange([_pnlModRozeti, _btnBildirimler, btnRapor, btnYenile]);
+
+        ustBarIcerik.Controls.Add(_lblAktifModul);
+        ustBarIcerik.Controls.Add(sagAksiyonBar);
+        ustHeaderKapsayici.Controls.Add(ustBarIcerik);
+        ustHeaderKapsayici.Controls.Add(altTuruncuSerit);
+
+        // 2. SOL GEZİNME MENÜSÜ (3 Grup / 8 Modül + Vektör İkonlar)
+        var solMenuPanel = new Panel
         {
             Dock = DockStyle.Left,
-            Width = 264,
+            Width = 268,
+            BackColor = Color.FromArgb(26, 28, 34)
+        };
+
+        var markaBaslik = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 56,
+            BackColor = Color.FromArgb(22, 24, 30),
+            Padding = new Padding(14, 8, 12, 8)
+        };
+        var markaAltSerit = new Panel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 2,
+            BackColor = UiYardimcisi.RenkTrendyolTuruncu
+        };
+        var lblMarka = new LabelControl
+        {
+            Text = "TRENDYOL KÂR ANALİZ",
+            Dock = DockStyle.Top,
+            Appearance =
+            {
+                Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
+                ForeColor = UiYardimcisi.RenkTrendyolTuruncu,
+                TextOptions = { HotkeyPrefix = HKeyPrefix.None },
+                Options = { UseFont = true, UseForeColor = true, UseTextOptions = true }
+            }
+        };
+        var lblMarkaAlt = new LabelControl
+        {
+            Text = "Satıcı Finans, Kampanya & AI Suite",
+            Dock = DockStyle.Bottom,
+            Appearance =
+            {
+                Font = new Font("Segoe UI", 8F),
+                ForeColor = UiYardimcisi.RenkMetinIkincil,
+                TextOptions = { HotkeyPrefix = HKeyPrefix.None },
+                Options = { UseFont = true, UseForeColor = true, UseTextOptions = true }
+            }
+        };
+        markaBaslik.Controls.Add(lblMarkaAlt);
+        markaBaslik.Controls.Add(lblMarka);
+        markaBaslik.Controls.Add(markaAltSerit);
+
+        _accordion = new AccordionControl
+        {
+            Dock = DockStyle.Fill,
             ScrollBarMode = ScrollBarMode.Auto,
             AllowItemSelection = true
         };
         _accordion.Appearance.Group.Normal.ForeColor = UiYardimcisi.RenkTrendyolTuruncu;
         _accordion.Appearance.Group.Normal.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+        _accordion.Appearance.Group.Normal.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         _accordion.Appearance.Group.Normal.Options.UseForeColor = true;
         _accordion.Appearance.Group.Normal.Options.UseFont = true;
+        _accordion.Appearance.Group.Normal.Options.UseTextOptions = true;
+
+        _accordion.Appearance.Item.Normal.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        _accordion.Appearance.Item.Normal.Options.UseTextOptions = true;
+        _accordion.Appearance.Item.Hovered.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        _accordion.Appearance.Item.Hovered.Options.UseTextOptions = true;
+        _accordion.Appearance.Item.Pressed.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        _accordion.Appearance.Item.Pressed.Options.UseTextOptions = true;
 
         var grpAnaliz = new AccordionControlElement
         {
@@ -148,24 +265,52 @@ public class MainForm : FluentDesignForm
             }
         };
 
-        _icerikKonteyneri = new FluentDesignFormContainer
+        solMenuPanel.Controls.Add(_accordion);
+        solMenuPanel.Controls.Add(markaBaslik);
+
+        // 3. SAĞ ANA İÇERİK KONTEYNERİ (Üstte Sabit Header Bar + Altta Aktif Ekran)
+        _icerikKonteyneri = new Panel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(8)
+            Padding = new Padding(6)
         };
 
-        Controls.Add(_icerikKonteyneri);
-        Controls.Add(_accordion);
-        Controls.Add(_ustBar);
+        var sagGovde = new Panel { Dock = DockStyle.Fill };
+        sagGovde.Controls.Add(_icerikKonteyneri);
+        sagGovde.Controls.Add(ustHeaderKapsayici);
 
-        FluentDesignFormControl = _ustBar;
-        NavigationControl = _accordion;
+        Controls.Add(sagGovde);
+        Controls.Add(solMenuPanel);
 
         Shown += async (_, _) =>
         {
             UstDurumRozetiniGuncelle();
             await ModulAcAsync("dashboard", "Dashboard (Özet & Grafikler)");
         };
+    }
+
+    private static SimpleButton UstBarButonOlustur(string text, int genislik, Color arkaPlan, SvgImage ikon)
+    {
+        var btn = new SimpleButton
+        {
+            Text = text,
+            Width = genislik,
+            Height = 34,
+            Margin = new Padding(0, 0, 8, 0)
+        };
+        btn.ImageOptions.SvgImage = ikon;
+        btn.ImageOptions.SvgImageSize = new Size(16, 16);
+        btn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
+        btn.ImageOptions.ImageToTextIndent = 6;
+        btn.Appearance.BackColor = arkaPlan;
+        btn.Appearance.ForeColor = Color.White;
+        btn.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        btn.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        btn.Appearance.Options.UseBackColor = true;
+        btn.Appearance.Options.UseForeColor = true;
+        btn.Appearance.Options.UseFont = true;
+        btn.Appearance.Options.UseTextOptions = true;
+        return btn;
     }
 
     private static AccordionControlElement MenuElemaniOlustur(string text, string tag, SvgImage ikon)
@@ -183,22 +328,28 @@ public class MainForm : FluentDesignForm
     }
 
     /// <summary>
-    /// Üst çubuktaki CANLI TRENDYOL API / DEMO MODU rozetini yerel yapılandırmadan günceller.
+    /// Üst çubuktaki CANLI TRENDYOL API / DEMO MODU rozetini yerel yapılandırmadan anlık günceller.
     /// </summary>
     public void UstDurumRozetiniGuncelle()
     {
         var cfg = YerelYapilandirmaServisi.Yukle();
         if (cfg.CanliApiModu && YerelYapilandirmaServisi.TrendyolKimlikBilgileriTamMi(cfg))
         {
-            _lblModRozeti.Caption = "🟢 CANLI TRENDYOL API";
-            _lblModRozeti.Appearance.ForeColor = UiYardimcisi.RenkYesil;
+            _lblModRozeti.Text = "🟢 CANLI TRENDYOL API";
+            _lblModRozeti.Appearance.ForeColor = UiYardimcisi.RenkYesilMetin;
+            _pnlModRozeti.Appearance.BackColor = UiYardimcisi.RenkYesilZemin;
+            _pnlModRozeti.Appearance.BorderColor = UiYardimcisi.RenkYesil;
         }
         else
         {
-            _lblModRozeti.Caption = "🟠 DEMO MODU";
-            _lblModRozeti.Appearance.ForeColor = UiYardimcisi.RenkTrendyolTuruncu;
+            _lblModRozeti.Text = "🟠 DEMO MODU";
+            _lblModRozeti.Appearance.ForeColor = UiYardimcisi.RenkTuruncuMetin;
+            _pnlModRozeti.Appearance.BackColor = UiYardimcisi.RenkTuruncuZemin;
+            _pnlModRozeti.Appearance.BorderColor = UiYardimcisi.RenkTrendyolTuruncu;
         }
         _lblModRozeti.Appearance.Options.UseForeColor = true;
+        _pnlModRozeti.Appearance.Options.UseBackColor = true;
+        _pnlModRozeti.Appearance.Options.UseBorderColor = true;
     }
 
     private async Task BildirimleriGuncelleAsync()
@@ -209,12 +360,12 @@ public class MainForm : FluentDesignForm
             _sonBildirimler = await kapsam.RaporServisi.BildirimOzetiGetirAsync();
             var toplam = _sonBildirimler.ToplamUyariSayisi;
 
-            _btnBildirimler.Caption = $"Bildirimler ({toplam})";
+            _btnBildirimler.Text = $"Bildirimler ({toplam})";
             _btnBildirimler.ImageOptions.SvgImage = IkonYardimcisi.Bildirim(toplam > 0);
-            _btnBildirimler.Appearance.ForeColor = toplam > 0
-                ? UiYardimcisi.RenkTuruncu
-                : UiYardimcisi.RenkMetinIkincil;
-            _btnBildirimler.Appearance.Options.UseForeColor = true;
+            _btnBildirimler.Appearance.BackColor = toplam > 0
+                ? Color.FromArgb(127, 29, 29)
+                : Color.FromArgb(48, 52, 64);
+            _btnBildirimler.Appearance.Options.UseBackColor = true;
         }
         catch
         {
@@ -286,7 +437,7 @@ public class MainForm : FluentDesignForm
         {
             Cursor = Cursors.WaitCursor;
             _aktifModulAnahtari = anahtar;
-            _lblAktifModul.Caption = $"  {baslik}";
+            _lblAktifModul.Text = baslik;
 
             if (!_moduller.TryGetValue(anahtar, out var kontrol))
             {

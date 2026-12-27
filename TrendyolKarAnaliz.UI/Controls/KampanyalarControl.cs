@@ -173,6 +173,7 @@ public class KampanyalarControl : XtraUserControl, IVeriYenilenebilir
             Dock = DockStyle.Fill,
             Padding = new Padding(8)
         };
+        UiYardimcisi.GrupBaslikAyarla(grpSonuc);
 
         _pnlUyariBandi.Dock = DockStyle.Top;
         _pnlUyariBandi.AutoSize = true;

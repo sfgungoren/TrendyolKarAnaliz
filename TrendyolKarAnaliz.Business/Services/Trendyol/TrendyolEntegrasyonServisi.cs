@@ -96,8 +96,8 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
         var sonuc = new TrendyolSenkronSonucDto();
         var ayar = await _karServisi.AktifSaticiAyarlariniGetirAsync(cancellationToken);
 
-        // 1. Ürünleri Çek ve Upsert Et
-        progress?.Report((10, "Trendyol hesabından ürünler çekiliyor..."));
+        // --- AŞAMA 1: ÖNCE TÜM TRENDYOL API VERİLERİNİ ÇEK (Hata olursa mevcut veritabanına dokunulmaz!) ---
+        progress?.Report((5, "Trendyol hesabından ürünler çekiliyor..."));
         var apiUrunleri = await _apiServisi.UrunleriCekAsync(
             cfg.TrendyolSupplierId!,
             cfg.TrendyolApiKey!,
@@ -105,85 +105,118 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
             new Progress<string>(m => progress?.Report((20, m))),
             cancellationToken);
 
-        var mevcutUrunler = await _context.Urunler
-            .ToDictionaryAsync(u => u.TrendyolSku, StringComparer.OrdinalIgnoreCase, cancellationToken);
-
-        var gercekKomisyonHaritasi = new Dictionary<int, decimal>();
-
-        foreach (var dto in apiUrunleri)
-        {
-            if (mevcutUrunler.TryGetValue(dto.Sku, out var mevcut))
-            {
-                mevcut.Baslik = dto.Baslik;
-                mevcut.Kategori = dto.Kategori;
-                mevcut.Marka = dto.Marka;
-                mevcut.SatisFiyati = dto.SatisFiyati;
-                mevcut.StokAdedi = dto.StokAdedi;
-                mevcut.Desi = dto.Desi;
-                mevcut.AktifMi = dto.AktifMi;
-                sonuc.UrunGuncellenen++;
-
-                if (dto.KomisyonOrani is > 0m and <= 100m)
-                    gercekKomisyonHaritasi[mevcut.Id] = dto.KomisyonOrani.Value;
-            }
-            else
-            {
-                var yeni = new Urun
-                {
-                    TrendyolSku = dto.Sku,
-                    Baslik = dto.Baslik,
-                    Kategori = dto.Kategori,
-                    Marka = dto.Marka,
-                    MaliyetFiyati = Math.Round(dto.SatisFiyati * 0.50m, 2, MidpointRounding.AwayFromZero),
-                    SatisFiyati = dto.SatisFiyati,
-                    StokAdedi = dto.StokAdedi,
-                    Desi = dto.Desi,
-                    OzelKomisyonOrani = dto.KomisyonOrani is > 0m and <= 100m ? dto.KomisyonOrani : null,
-                    AktifMi = dto.AktifMi
-                };
-                await _context.Urunler.AddAsync(yeni, cancellationToken);
-                mevcutUrunler[dto.Sku] = yeni;
-                sonuc.UrunEklenen++;
-            }
-        }
-
-        await _context.SaveChangesAsync(cancellationToken);
-
-        // Stok 0 olan ürünlerin bağlı setlerini pasife çek
-        foreach (var u in mevcutUrunler.Values.Where(x => x.StokAdedi == 0 && x.Id > 0))
-            await _setServisi.StokKontrolVeSetPasifleAsync(u.Id, cancellationToken);
-
-        // 2. Siparişleri Çek ve Tahmini Kâr/Hakediş Hesapla
-        progress?.Report((45, "Trendyol siparişleri çekiliyor..."));
+        progress?.Report((35, "Trendyol siparişleri çekiliyor..."));
         var apiSiparisleri = await _apiServisi.SiparisleriCekAsync(
             cfg.TrendyolSupplierId!,
             cfg.TrendyolApiKey!,
             cfg.TrendyolApiSecret!,
             baslangic,
             bitis,
-            new Progress<string>(m => progress?.Report((55, m))),
+            new Progress<string>(m => progress?.Report((50, m))),
             cancellationToken);
 
-        var mevcutSiparisler = await _context.SiparisHakedisleri
-            .ToDictionaryAsync(s => s.TrendyolSiparisNo, StringComparer.OrdinalIgnoreCase, cancellationToken);
+        progress?.Report((65, "Trendyol cari hesap hakediş (Sale & Return) hareketleri çekiliyor..."));
+        var hareketler = await _apiServisi.HakedisleriCekAsync(
+            cfg.TrendyolSupplierId!,
+            cfg.TrendyolApiKey!,
+            cfg.TrendyolApiSecret!,
+            baslangic,
+            bitis,
+            new Progress<string>(m => progress?.Report((78, m))),
+            cancellationToken);
+
+        // --- AŞAMA 2: TÜM API ÇEKİMLERİ BAŞARILI — DEMO/ESKİ VERİLERİ TEMİZLE VE YALNIZCA CANLI VERİLERİ KAYDET ---
+        // Not: KomisyonTarifeleri, KargoTarifeleri, KargoBaremTarifeleri ve SaticiAyarlari tablolarına KESİNLİKLE dokunulmaz.
+        progress?.Report((84, "Eski/demo ürün ve sipariş kayıtları temizleniyor (tarifeler ve ayarlar korunuyor)..."));
+
+        // Eğer kullanıcı zaten canlı moddaysa daha önce girdiği gerçek maliyet fiyatlarını SKU bazında koru
+        var oncekiCanliMaliyetler = cfg.CanliApiModu
+            ? await _context.Urunler
+                .AsNoTracking()
+                .ToDictionaryAsync(u => u.TrendyolSku, u => u.MaliyetFiyati, StringComparer.OrdinalIgnoreCase, cancellationToken)
+            : new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        // FK sırasına göre temizlik: KampanyaKayitlari -> SetUrunleri -> UrunSetleri -> SiparisHakedisleri -> Urunler
+        _context.KampanyaKayitlari.RemoveRange(await _context.KampanyaKayitlari.ToListAsync(cancellationToken));
+        _context.SetUrunleri.RemoveRange(await _context.SetUrunleri.ToListAsync(cancellationToken));
+        _context.UrunSetleri.RemoveRange(await _context.UrunSetleri.ToListAsync(cancellationToken));
+        _context.SiparisHakedisleri.RemoveRange(await _context.SiparisHakedisleri.ToListAsync(cancellationToken));
+        _context.Urunler.RemoveRange(await _context.Urunler.ToListAsync(cancellationToken));
+        await _context.SaveChangesAsync(cancellationToken);
+
+        progress?.Report((88, "Gerçek Trendyol ürünleri kaydediliyor..."));
+        var yeniUrunler = new Dictionary<string, Urun>(StringComparer.OrdinalIgnoreCase);
+        var gercekKomisyonHaritasi = new Dictionary<int, decimal>();
+        var skuKomisyonAdaylari = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var dto in apiUrunleri)
+        {
+            if (yeniUrunler.ContainsKey(dto.Sku))
+                continue;
+
+            var maliyet = oncekiCanliMaliyetler.TryGetValue(dto.Sku, out var kayitliMaliyet)
+                ? kayitliMaliyet
+                : Math.Round(dto.SatisFiyati * 0.50m, 2, MidpointRounding.AwayFromZero);
+
+            var yeni = new Urun
+            {
+                TrendyolSku = dto.Sku,
+                Baslik = dto.Baslik,
+                Kategori = dto.Kategori,
+                Marka = dto.Marka,
+                MaliyetFiyati = maliyet,
+                SatisFiyati = dto.SatisFiyati,
+                StokAdedi = dto.StokAdedi,
+                Desi = dto.Desi,
+                OzelKomisyonOrani = dto.KomisyonOrani is > 0m and <= 100m ? dto.KomisyonOrani : null,
+                AktifMi = dto.AktifMi
+            };
+
+            await _context.Urunler.AddAsync(yeni, cancellationToken);
+            yeniUrunler[dto.Sku] = yeni;
+            sonuc.UrunEklenen++;
+
+            if (dto.KomisyonOrani is > 0m and <= 100m)
+                skuKomisyonAdaylari[dto.Sku] = dto.KomisyonOrani.Value;
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        foreach (var (sku, oran) in skuKomisyonAdaylari)
+        {
+            if (yeniUrunler.TryGetValue(sku, out var u))
+                gercekKomisyonHaritasi[u.Id] = oran;
+        }
+
+        progress?.Report((92, "Gerçek Trendyol siparişleri ve tahmini kârlar kaydediliyor..."));
+        var yeniSiparisler = new Dictionary<string, SiparisHakedis>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var dto in apiSiparisleri)
         {
-            if (!mevcutUrunler.TryGetValue(dto.UrunSku, out var urun))
+            if (yeniSiparisler.ContainsKey(dto.SiparisNo))
+                continue;
+
+            if (!yeniUrunler.TryGetValue(dto.UrunSku, out var urun))
             {
+                var maliyet = oncekiCanliMaliyetler.TryGetValue(dto.UrunSku, out var kayitliMaliyet)
+                    ? kayitliMaliyet
+                    : Math.Round(dto.SatisFiyati * 0.50m, 2, MidpointRounding.AwayFromZero);
+
                 urun = new Urun
                 {
                     TrendyolSku = dto.UrunSku,
                     Baslik = dto.UrunBaslik,
                     Kategori = "Genel",
-                    MaliyetFiyati = Math.Round(dto.SatisFiyati * 0.50m, 2, MidpointRounding.AwayFromZero),
+                    MaliyetFiyati = maliyet,
                     SatisFiyati = dto.SatisFiyati,
                     StokAdedi = 0,
                     Desi = dto.Desi
                 };
                 await _context.Urunler.AddAsync(urun, cancellationToken);
                 await _context.SaveChangesAsync(cancellationToken);
-                mevcutUrunler[dto.UrunSku] = urun;
+                yeniUrunler[dto.UrunSku] = urun;
                 sonuc.UrunEklenen++;
             }
 
@@ -210,53 +243,29 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
                 _ => kirilim.NetKar
             };
 
-            if (mevcutSiparisler.TryGetValue(dto.SiparisNo, out var siparis))
+            var yeniSiparis = new SiparisHakedis
             {
-                siparis.Durum = dto.Durum;
-                siparis.SatisFiyati = dto.SatisFiyati;
-                siparis.ZamanindaTeslimMi = dto.ZamanindaTeslimMi;
-                siparis.KargoFirmasi = dto.KargoFirmasi;
-                siparis.Desi = dto.Desi;
-                siparis.TahminiNetKar = tahminiKar;
-                siparis.BeklenenHakedisTutari = beklenenHakedis;
-                siparis.BeklenenOdemeTarihi = beklenenOdeme;
-                sonuc.SiparisGuncellenen++;
-            }
-            else
-            {
-                var yeniSiparis = new SiparisHakedis
-                {
-                    TrendyolSiparisNo = dto.SiparisNo,
-                    UrunId = urun.Id,
-                    SatisFiyati = dto.SatisFiyati,
-                    SiparisTarihi = dto.SiparisTarihi,
-                    Durum = dto.Durum,
-                    ZamanindaTeslimMi = dto.ZamanindaTeslimMi,
-                    KargoFirmasi = dto.KargoFirmasi,
-                    Desi = dto.Desi,
-                    TahminiNetKar = tahminiKar,
-                    BeklenenOdemeTarihi = beklenenOdeme,
-                    BeklenenHakedisTutari = beklenenHakedis
-                };
-                await _context.SiparisHakedisleri.AddAsync(yeniSiparis, cancellationToken);
-                mevcutSiparisler[dto.SiparisNo] = yeniSiparis;
-                sonuc.SiparisEklenen++;
-            }
+                TrendyolSiparisNo = dto.SiparisNo,
+                UrunId = urun.Id,
+                SatisFiyati = dto.SatisFiyati,
+                SiparisTarihi = dto.SiparisTarihi,
+                Durum = dto.Durum,
+                ZamanindaTeslimMi = dto.ZamanindaTeslimMi,
+                KargoFirmasi = dto.KargoFirmasi,
+                Desi = dto.Desi,
+                TahminiNetKar = tahminiKar,
+                BeklenenOdemeTarihi = beklenenOdeme,
+                BeklenenHakedisTutari = beklenenHakedis
+            };
+            await _context.SiparisHakedisleri.AddAsync(yeniSiparis, cancellationToken);
+            yeniSiparisler[dto.SiparisNo] = yeniSiparis;
+            sonuc.SiparisEklenen++;
         }
 
         await _context.SaveChangesAsync(cancellationToken);
 
-        // 3. Hakediş (Settlements) Çek, Mutabakat Eşleştir ve Komisyon Uyuşmazlığı Tespit Et
-        progress?.Report((75, "Trendyol cari hesap hakediş hareketleri çekiliyor..."));
-        var hareketler = await _apiServisi.HakedisleriCekAsync(
-            cfg.TrendyolSupplierId!,
-            cfg.TrendyolApiKey!,
-            cfg.TrendyolApiSecret!,
-            baslangic,
-            bitis,
-            new Progress<string>(m => progress?.Report((85, m))),
-            cancellationToken);
-
+        // 3. Hakediş (Sale & Return) Eşleştirme & Komisyon Uyuşmazlığı Tespiti
+        progress?.Report((96, "Hakediş hareketleri siparişlerle eşleştiriliyor..."));
         var siparisBazliHakedis = hareketler
             .GroupBy(h => h.SiparisNo, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -270,7 +279,7 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
                 .Select(h => h.KomisyonOrani!.Value)
                 .FirstOrDefault();
 
-            var eslesenSiparisler = mevcutSiparisler.Values
+            var eslesenSiparisler = yeniSiparisler.Values
                 .Where(s => string.Equals(s.TrendyolSiparisNo, grup.Key, StringComparison.OrdinalIgnoreCase) ||
                             s.TrendyolSiparisNo.StartsWith(grup.Key + "-", StringComparison.OrdinalIgnoreCase))
                 .ToList();
@@ -289,11 +298,11 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
         }
 
         await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
-        // Komisyon uyuşmazlıklarını tespit et
         foreach (var (urunId, gercekOran) in gercekKomisyonHaritasi)
         {
-            var urun = mevcutUrunler.Values.FirstOrDefault(u => u.Id == urunId);
+            var urun = yeniUrunler.Values.FirstOrDefault(u => u.Id == urunId);
             if (urun is null) continue;
 
             var (sistemOran, _) = await _karServisi.KomisyonOraniBulAsync(urun, ayar, cancellationToken);
@@ -313,9 +322,9 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
         YerelYapilandirmaServisi.Guncelle(c => c.CanliApiModu = true);
 
         sonuc.Mesajlar.Add(
-            $"Senkronizasyon tamamlandı: {sonuc.UrunEklenen} yeni / {sonuc.UrunGuncellenen} güncel ürün, " +
-            $"{sonuc.SiparisEklenen} yeni / {sonuc.SiparisGuncellenen} güncel sipariş, " +
-            $"{sonuc.MutabikEslesen} hakediş eşleştirildi.");
+            $"Canlı Trendyol senkronizasyonu tamamlandı (demo veriler temizlendi): " +
+            $"{sonuc.UrunEklenen} gerçek ürün, {sonuc.SiparisEklenen} gerçek sipariş, " +
+            $"{sonuc.MutabikEslesen} hakediş kaydı aktarıldı.");
         progress?.Report((100, "Trendyol senkronizasyonu tamamlandı!"));
 
         return sonuc;
@@ -555,6 +564,9 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
     /// </summary>
     public async Task DemoVerilerineSifirlaAsync(CancellationToken cancellationToken = default)
     {
+        // Önce CanliApiModu=false yapılır ki DataSeeder örnek ürün ve siparişleri yeniden yüklesin
+        YerelYapilandirmaServisi.Guncelle(c => c.CanliApiModu = false);
+
         _context.KampanyaKayitlari.RemoveRange(await _context.KampanyaKayitlari.ToListAsync(cancellationToken));
         _context.SetUrunleri.RemoveRange(await _context.SetUrunleri.ToListAsync(cancellationToken));
         _context.UrunSetleri.RemoveRange(await _context.UrunSetleri.ToListAsync(cancellationToken));
@@ -563,7 +575,6 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
         await _context.SaveChangesAsync(cancellationToken);
 
         await DataSeeder.SeedAsync(_context, cancellationToken: cancellationToken);
-        YerelYapilandirmaServisi.Guncelle(c => c.CanliApiModu = false);
     }
 
     private static string? XmlElemanDegeri(XElement parent, params string[] adayAdlar)

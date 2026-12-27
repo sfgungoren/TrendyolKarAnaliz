@@ -1,3 +1,4 @@
+using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
@@ -16,6 +17,8 @@ namespace TrendyolKarAnaliz.UI.Controls;
 /// </summary>
 public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
 {
+    private readonly SplitContainerControl _splitAna;
+    private readonly SplitContainerControl _splitSag;
     private readonly GridControl _gridUrunler;
     private readonly GridView _viewUrunler;
 
@@ -47,71 +50,104 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
     private List<Urun> _urunler = [];
     private KarKirilimiDto? _sonKirilim;
     private bool _simulasyonGuncelleniyor;
+    private bool _oranlarAyarlandi;
 
     public UrunlerControl()
     {
         Padding = new Padding(4);
 
-        var splitAna = new SplitContainerControl
+        _splitAna = new SplitContainerControl
         {
             Dock = DockStyle.Fill,
             Horizontal = true,
-            SplitterPosition = 700,
+            FixedPanel = SplitFixedPanel.None,
+            SplitterPosition = 760,
             PanelVisibility = SplitPanelVisibility.Both
         };
 
+        // --- SOL PANEL: Koyu Temalı Buton Barı + Yatay Kaydırılabilir Ürünler Grid ---
         _gridUrunler = new GridControl { Dock = DockStyle.Fill };
         _viewUrunler = new GridView(_gridUrunler);
         _gridUrunler.MainView = _viewUrunler;
         UiYardimcisi.GridViewTemelAyarla(_viewUrunler, findPanel: true, showGroupPanel: true);
+        _viewUrunler.OptionsView.ColumnAutoWidth = false; // Sütunların "..." diye ezilmesini engeller
         _viewUrunler.FocusedRowChanged += async (_, _) => await SeciliUrunDegistiAsync();
         _viewUrunler.DoubleClick += async (_, _) => await SeciliUrunDuzenleAsync();
 
-        // --- SOL PANEL: Toolbar + Ürünler Grid ---
-        var toolbar = new FlowLayoutPanel
+        var toolbarKapsayici = new PanelControl
         {
             Dock = DockStyle.Top,
-            Height = 44,
-            Padding = new Padding(4, 6, 4, 4),
-            WrapContents = false,
-            AutoScroll = true
+            Height = 52,
+            BorderStyle = BorderStyles.NoBorder,
+            Padding = new Padding(6, 8, 6, 8),
+            Appearance =
+            {
+                BackColor = UiYardimcisi.RenkKartZemin,
+                Options = { UseBackColor = true }
+            }
         };
 
-        var btnEkle = ButonOlustur("Yeni Ürün", UiYardimcisi.RenkTrendyolTuruncu, async () => await YeniUrunAsync());
-        var btnDuzenle = ButonOlustur("Düzenle", UiYardimcisi.RenkKoyuGri, async () => await SeciliUrunDuzenleAsync());
-        var btnSil = ButonOlustur("Sil", UiYardimcisi.RenkKirmizi, async () => await SeciliUrunSilAsync());
-        var btnStok = ButonOlustur("Stok Güncelle", UiYardimcisi.RenkTuruncu, async () => await StokGuncelleAsync());
-        var btnExcel = ButonOlustur("Excel'e Aktar", UiYardimcisi.RenkYesil, () => UiYardimcisi.ExcelOlarakDisaAktar(_gridUrunler, "Trendyol_Urunler"));
-        var btnPdf = ButonOlustur("PDF'e Aktar", UiYardimcisi.RenkMor, () => UiYardimcisi.PdfOlarakDisaAktar(_gridUrunler, "Trendyol_Urunler"));
+        var toolbar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Color.Transparent,
+            WrapContents = true,
+            AutoScroll = false,
+            Margin = new Padding(0),
+            Padding = new Padding(0)
+        };
+
+        var btnEkle = ButonOlustur("Yeni Ürün", 108, UiYardimcisi.RenkTrendyolTuruncu, async () => await YeniUrunAsync());
+        var btnDuzenle = ButonOlustur("Düzenle", 96, UiYardimcisi.RenkKoyuGri, async () => await SeciliUrunDuzenleAsync());
+        var btnSil = ButonOlustur("Sil", 74, UiYardimcisi.RenkKirmizi, async () => await SeciliUrunSilAsync());
+        var btnStok = ButonOlustur("Stok Güncelle", 122, UiYardimcisi.RenkTuruncu, async () => await StokGuncelleAsync());
+        var btnExcel = ButonOlustur("Excel'e Aktar", 118, UiYardimcisi.RenkYesil, () => UiYardimcisi.ExcelOlarakDisaAktar(_gridUrunler, "Trendyol_Urunler"));
+        var btnPdf = ButonOlustur("PDF'e Aktar", 108, UiYardimcisi.RenkMor, () => UiYardimcisi.PdfOlarakDisaAktar(_gridUrunler, "Trendyol_Urunler"));
 
         toolbar.Controls.AddRange([btnEkle, btnDuzenle, btnSil, btnStok, btnExcel, btnPdf]);
+        toolbarKapsayici.Controls.Add(toolbar);
 
-        splitAna.Panel1.Controls.Add(_gridUrunler);
-        splitAna.Panel1.Controls.Add(toolbar);
+        // Eğer dar ekranda butonlar 2. satıra sararsa panel yüksekliğini otomatik genişlet
+        toolbar.SizeChanged += (_, _) =>
+        {
+            var gerekenYukseklik = toolbar.GetPreferredSize(new Size(Math.Max(200, toolbarKapsayici.ClientSize.Width - 12), 0)).Height + 16;
+            toolbarKapsayici.Height = Math.Max(52, gerekenYukseklik);
+        };
 
-        // --- SAĞ PANEL: Canlı Kâr Simülatörü + Gemini AI Analizi ---
-        var splitSag = new SplitContainerControl
+        _splitAna.Panel1.Controls.Add(_gridUrunler);
+        _splitAna.Panel1.Controls.Add(toolbarKapsayici);
+
+        // --- SAĞ PANEL: Canlı 10 Kalemli Kâr Simülatörü (%66) + Gemini AI Analizi (%34) ---
+        _splitSag = new SplitContainerControl
         {
             Dock = DockStyle.Fill,
             Horizontal = false,
-            SplitterPosition = 430
+            FixedPanel = SplitFixedPanel.None,
+            SplitterPosition = 490
         };
 
-        // Üst: Canlı Kâr Simülatörü
         var grpSim = new GroupControl
         {
             Text = "Canlı 10 Kalemli Kâr Simülatörü",
             Dock = DockStyle.Fill,
             Padding = new Padding(8)
         };
+        UiYardimcisi.GrupBaslikAyarla(grpSim);
 
-        var simScroll = new XtraScrollableControl { Dock = DockStyle.Fill };
+        var simScroll = new XtraScrollableControl
+        {
+            Dock = DockStyle.Fill,
+            AutoScroll = true
+        };
+
         var simTable = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 2,
-            Padding = new Padding(4)
+            RowCount = 16,
+            Padding = new Padding(4, 2, 12, 8)
         };
         simTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48f));
         simTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52f));
@@ -121,11 +157,13 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
             Text = "Listeden bir ürün seçin...",
             AutoSizeMode = LabelAutoSizeMode.Vertical,
             Dock = DockStyle.Fill,
+            Margin = new Padding(0, 2, 0, 6),
             Appearance =
             {
                 Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
                 ForeColor = UiYardimcisi.RenkTrendyolTuruncu,
-                Options = { UseFont = true, UseForeColor = true }
+                TextOptions = { HotkeyPrefix = HKeyPrefix.None },
+                Options = { UseFont = true, UseForeColor = true, UseTextOptions = true }
             }
         };
         simTable.Controls.Add(_lblSeciliUrun, 0, 0);
@@ -136,26 +174,37 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
         SpinHazirla(_spnReklam, 0m, 100_000m, 2);
         _cmbKargoFirmasi.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
         _cmbKargoFirmasi.Dock = DockStyle.Fill;
+        _cmbKargoFirmasi.Margin = new Padding(0, 2, 0, 2);
 
         SatirEkle(simTable, 1, "Satış Fiyatı (₺):", _spnSatisFiyati);
         SatirEkle(simTable, 2, "Kargo Firması:", _cmbKargoFirmasi);
         SatirEkle(simTable, 3, "Desi:", _spnDesi);
         SatirEkle(simTable, 4, "Reklam Gideri (₺):", _spnReklam);
 
+        // Zamanında Teslim CheckEdit — tam genişlikte, kesilmeden görünür
+        _chkZamaninda.Dock = DockStyle.Fill;
+        _chkZamaninda.Height = 26;
+        _chkZamaninda.Margin = new Padding(0, 4, 0, 4);
+        _chkZamaninda.Properties.AutoWidth = false;
+        _chkZamaninda.Properties.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        _chkZamaninda.Properties.Appearance.Options.UseTextOptions = true;
         simTable.Controls.Add(_chkZamaninda, 0, 5);
         simTable.SetColumnSpan(_chkZamaninda, 2);
 
         // Net Kâr Vurgu Banner
         _pnlNetKar.Dock = DockStyle.Fill;
         _pnlNetKar.Height = 46;
+        _pnlNetKar.MinimumSize = new Size(0, 46);
+        _pnlNetKar.Margin = new Padding(0, 4, 0, 6);
         _pnlNetKar.BorderStyle = BorderStyles.Simple;
         _pnlNetKar.Appearance.BackColor = UiYardimcisi.RenkKartZemin;
         _pnlNetKar.Appearance.Options.UseBackColor = true;
         _lblNetKarDeger.Dock = DockStyle.Fill;
         _lblNetKarDeger.AutoSizeMode = LabelAutoSizeMode.None;
-        _lblNetKarDeger.Appearance.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
-        _lblNetKarDeger.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
-        _lblNetKarDeger.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        _lblNetKarDeger.Appearance.Font = new Font("Segoe UI", 11.5F, FontStyle.Bold);
+        _lblNetKarDeger.Appearance.TextOptions.HAlignment = HorzAlignment.Center;
+        _lblNetKarDeger.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        _lblNetKarDeger.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         _lblNetKarDeger.Appearance.Options.UseFont = true;
         _lblNetKarDeger.Appearance.Options.UseTextOptions = true;
         _lblNetKarDeger.Text = "NET KÂR: —";
@@ -174,14 +223,17 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
 
         _lblUyarilar.Dock = DockStyle.Fill;
         _lblUyarilar.AutoSizeMode = LabelAutoSizeMode.Vertical;
-        _lblUyarilar.Appearance.ForeColor = UiYardimcisi.RenkKirmizi;
+        _lblUyarilar.Margin = new Padding(0, 6, 0, 4);
+        _lblUyarilar.Appearance.ForeColor = UiYardimcisi.RenkKirmiziMetin;
+        _lblUyarilar.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         _lblUyarilar.Appearance.Options.UseForeColor = true;
+        _lblUyarilar.Appearance.Options.UseTextOptions = true;
         simTable.Controls.Add(_lblUyarilar, 0, 15);
         simTable.SetColumnSpan(_lblUyarilar, 2);
 
         simScroll.Controls.Add(simTable);
         grpSim.Controls.Add(simScroll);
-        splitSag.Panel1.Controls.Add(grpSim);
+        _splitSag.Panel1.Controls.Add(grpSim);
 
         // Alt: Gemini AI Kâr & Set Analizi
         var grpAi = new GroupControl
@@ -190,6 +242,7 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
             Dock = DockStyle.Fill,
             Padding = new Padding(8)
         };
+        UiYardimcisi.GrupBaslikAyarla(grpAi);
 
         _btnAiAnaliz = new SimpleButton
         {
@@ -200,9 +253,11 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
         _btnAiAnaliz.Appearance.BackColor = UiYardimcisi.RenkMor;
         _btnAiAnaliz.Appearance.ForeColor = Color.White;
         _btnAiAnaliz.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+        _btnAiAnaliz.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         _btnAiAnaliz.Appearance.Options.UseBackColor = true;
         _btnAiAnaliz.Appearance.Options.UseForeColor = true;
         _btnAiAnaliz.Appearance.Options.UseFont = true;
+        _btnAiAnaliz.Appearance.Options.UseTextOptions = true;
         _btnAiAnaliz.Click += async (_, _) => await GeminiAnalizCalistirAsync();
 
         _memoAiSonuc = new MemoEdit
@@ -219,10 +274,14 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
         grpAi.Controls.Add(_memoAiSonuc);
         grpAi.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 6 });
         grpAi.Controls.Add(_btnAiAnaliz);
-        splitSag.Panel2.Controls.Add(grpAi);
+        _splitSag.Panel2.Controls.Add(grpAi);
 
-        splitAna.Panel2.Controls.Add(splitSag);
-        Controls.Add(splitAna);
+        _splitAna.Panel2.Controls.Add(_splitSag);
+        Controls.Add(_splitAna);
+
+        // İlk yerleşimde %58 sol / %42 sağ ve %66 simülatör / %34 AI oranını uygula
+        SizeChanged += (_, _) => OranlariIlkKezAyarla();
+        HandleCreated += (_, _) => BeginInvoke(OranlariIlkKezAyarla);
 
         // Canlı hesaplama olayları
         _spnSatisFiyati.EditValueChanged += async (_, _) => await CanliSimulasyonHesaplaAsync();
@@ -230,6 +289,16 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
         _spnDesi.EditValueChanged += async (_, _) => await CanliSimulasyonHesaplaAsync();
         _spnReklam.EditValueChanged += async (_, _) => await CanliSimulasyonHesaplaAsync();
         _chkZamaninda.CheckedChanged += async (_, _) => await CanliSimulasyonHesaplaAsync();
+    }
+
+    private void OranlariIlkKezAyarla()
+    {
+        if (_oranlarAyarlandi || Width < 600 || Height < 400)
+            return;
+
+        _oranlarAyarlandi = true;
+        _splitAna.SplitterPosition = (int)(Width * 0.58);
+        _splitSag.SplitterPosition = (int)(Height * 0.66);
     }
 
     public async Task VerileriYenileAsync()
@@ -268,20 +337,30 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
             if (_viewUrunler.Columns[ad] is { } col) col.Visible = false;
         }
 
-        if (_viewUrunler.Columns[nameof(Urun.TrendyolSku)] is { } c1) c1.Caption = "SKU";
-        if (_viewUrunler.Columns[nameof(Urun.Baslik)] is { } c2) c2.Caption = "Ürün Başlığı";
-        if (_viewUrunler.Columns[nameof(Urun.Kategori)] is { } c3) c3.Caption = "Kategori";
-        if (_viewUrunler.Columns[nameof(Urun.AltKategori)] is { } c4) c4.Caption = "Alt Kategori";
-        if (_viewUrunler.Columns[nameof(Urun.Marka)] is { } c5) c5.Caption = "Marka";
+        SutunAyarla(nameof(Urun.TrendyolSku), "SKU", 110);
+        SutunAyarla(nameof(Urun.Baslik), "Ürün Başlığı", 240);
+        SutunAyarla(nameof(Urun.Kategori), "Kategori", 145);
+        SutunAyarla(nameof(Urun.AltKategori), "Alt Kategori", 130);
+        SutunAyarla(nameof(Urun.Marka), "Marka", 110);
         UiYardimcisi.ParaSutunuFormatla(_viewUrunler, nameof(Urun.MaliyetFiyati), "Maliyet (₺)");
         UiYardimcisi.ParaSutunuFormatla(_viewUrunler, nameof(Urun.SatisFiyati), "Satış (₺)");
-        if (_viewUrunler.Columns[nameof(Urun.StokAdedi)] is { } c6) c6.Caption = "Stok";
-        if (_viewUrunler.Columns[nameof(Urun.Desi)] is { } c7) c7.Caption = "Desi";
+        SutunAyarla(nameof(Urun.StokAdedi), "Stok", 70);
+        SutunAyarla(nameof(Urun.Desi), "Desi", 65);
         UiYardimcisi.YuzdeSutunuFormatla(_viewUrunler, nameof(Urun.OzelKomisyonOrani), "Özel Kom.");
-        if (_viewUrunler.Columns[nameof(Urun.AktifMi)] is { } c8) c8.Caption = "Aktif";
+        SutunAyarla(nameof(Urun.AktifMi), "Aktif", 65);
+
         _viewUrunler.BestFitColumns();
+        if (_viewUrunler.Columns[nameof(Urun.Baslik)] is { } baslikCol && baslikCol.Width < 220)
+            baslikCol.Width = 220;
 
         await SeciliUrunDegistiAsync();
+    }
+
+    private void SutunAyarla(string fieldName, string caption, int minWidth)
+    {
+        if (_viewUrunler.Columns[fieldName] is not { } col) return;
+        col.Caption = caption;
+        col.MinWidth = minWidth;
     }
 
     private Urun? SeciliUrunGetir() => _viewUrunler.GetFocusedRow() as Urun;
@@ -365,9 +444,7 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
     {
         using var form = new UrunDuzenleForm();
         if (form.ShowDialog(this) == DialogResult.OK)
-        {
             await VerileriYenileAsync();
-        }
     }
 
     private async Task SeciliUrunDuzenleAsync()
@@ -381,9 +458,7 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
 
         using var form = new UrunDuzenleForm(urun);
         if (form.ShowDialog(this) == DialogResult.OK)
-        {
             await VerileriYenileAsync();
-        }
     }
 
     private async Task SeciliUrunSilAsync()
@@ -488,13 +563,23 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
         }
     }
 
-    private static SimpleButton ButonOlustur(string text, Color renk, Action onClick)
+    private static SimpleButton ButonOlustur(string text, int width, Color renk, Action onClick)
     {
-        var btn = new SimpleButton { Text = text, Height = 30, AutoWidthInLayoutControl = true, Width = 112 };
+        var btn = new SimpleButton
+        {
+            Text = text,
+            Height = 32,
+            Width = width,
+            Margin = new Padding(0, 2, 6, 2)
+        };
         btn.Appearance.BackColor = renk;
         btn.Appearance.ForeColor = Color.White;
+        btn.Appearance.Font = new Font("Segoe UI", 8.8F, FontStyle.Bold);
+        btn.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         btn.Appearance.Options.UseBackColor = true;
         btn.Appearance.Options.UseForeColor = true;
+        btn.Appearance.Options.UseFont = true;
+        btn.Appearance.Options.UseTextOptions = true;
         btn.Click += (_, _) => onClick();
         return btn;
     }
@@ -502,6 +587,7 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
     private static void SpinHazirla(SpinEdit spn, decimal min, decimal max, int ondalik)
     {
         spn.Dock = DockStyle.Fill;
+        spn.Margin = new Padding(0, 2, 0, 2);
         spn.Properties.MinValue = min;
         spn.Properties.MaxValue = max;
         spn.Properties.IsFloatValue = ondalik > 0;
@@ -511,8 +597,9 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
 
     private static void SatirEkle(TableLayoutPanel table, int row, string etiket, Control kontrol)
     {
-        var lbl = new LabelControl { Text = etiket, Dock = DockStyle.Fill };
-        lbl.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        var lbl = new LabelControl { Text = etiket, Dock = DockStyle.Fill, Margin = new Padding(0, 2, 4, 2) };
+        lbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        lbl.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         lbl.Appearance.Options.UseTextOptions = true;
         table.Controls.Add(lbl, 0, row);
         table.Controls.Add(kontrol, 1, row);
@@ -524,11 +611,19 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
         {
             Text = etiket,
             Dock = DockStyle.Fill,
-            Appearance = { ForeColor = UiYardimcisi.RenkMetinIkincil, Options = { UseForeColor = true } }
+            Margin = new Padding(0, 3, 4, 3),
+            Appearance =
+            {
+                ForeColor = UiYardimcisi.RenkMetinIkincil,
+                TextOptions = { HotkeyPrefix = HKeyPrefix.None },
+                Options = { UseForeColor = true, UseTextOptions = true }
+            }
         };
         degerLbl.Dock = DockStyle.Fill;
+        degerLbl.Margin = new Padding(0, 3, 0, 3);
         degerLbl.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-        degerLbl.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Far;
+        degerLbl.Appearance.TextOptions.HAlignment = HorzAlignment.Far;
+        degerLbl.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         degerLbl.Appearance.Options.UseFont = true;
         degerLbl.Appearance.Options.UseTextOptions = true;
         table.Controls.Add(lbl, 0, row);

@@ -71,56 +71,79 @@ public static class UiYardimcisi
             BackColor = vurguRengi
         };
 
-        var icerik = new Panel
+        var icerik = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(14, 10, 12, 8),
+            ColumnCount = 1,
+            RowCount = 3,
+            Padding = new Padding(12, 8, 12, 6),
             BackColor = Color.Transparent
         };
+        icerik.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        icerik.RowStyles.Add(new RowStyle(SizeType.Absolute, 22f));
+        icerik.RowStyles.Add(new RowStyle(SizeType.Absolute, 42f));
+        icerik.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         var lblBaslik = new LabelControl
         {
             Text = baslik,
-            Dock = DockStyle.Top,
-            AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Dock = DockStyle.Fill,
+            AutoSizeMode = LabelAutoSizeMode.None,
             Appearance =
             {
                 Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
                 ForeColor = RenkMetinIkincil,
-                Options = { UseFont = true, UseForeColor = true }
+                TextOptions =
+                {
+                    VAlignment = VertAlignment.Center,
+                    Trimming = Trimming.EllipsisCharacter,
+                    HotkeyPrefix = HKeyPrefix.None
+                },
+                Options = { UseFont = true, UseForeColor = true, UseTextOptions = true }
             }
         };
 
         degerLabel = new LabelControl
         {
             Text = "0,00 ₺",
-            Dock = DockStyle.Top,
-            AutoSizeMode = LabelAutoSizeMode.Vertical,
-            Padding = new Padding(0, 6, 0, 2),
+            Dock = DockStyle.Fill,
+            AutoSizeMode = LabelAutoSizeMode.None,
             Appearance =
             {
-                Font = new Font("Segoe UI", 17F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 16.5F, FontStyle.Bold),
                 ForeColor = vurguRengi,
-                Options = { UseFont = true, UseForeColor = true }
+                TextOptions =
+                {
+                    VAlignment = VertAlignment.Center,
+                    Trimming = Trimming.EllipsisCharacter,
+                    HotkeyPrefix = HKeyPrefix.None
+                },
+                Options = { UseFont = true, UseForeColor = true, UseTextOptions = true }
             }
         };
 
         altLabel = new LabelControl
         {
             Text = string.Empty,
-            Dock = DockStyle.Bottom,
-            AutoSizeMode = LabelAutoSizeMode.Vertical,
+            Dock = DockStyle.Fill,
+            AutoSizeMode = LabelAutoSizeMode.None,
             Appearance =
             {
-                Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+                Font = new Font("Segoe UI", 8.3F, FontStyle.Regular),
                 ForeColor = RenkMetinIkincil,
-                Options = { UseFont = true, UseForeColor = true }
+                TextOptions =
+                {
+                    VAlignment = VertAlignment.Center,
+                    Trimming = Trimming.EllipsisCharacter,
+                    HotkeyPrefix = HKeyPrefix.None
+                },
+                Options = { UseFont = true, UseForeColor = true, UseTextOptions = true }
             }
         };
 
-        icerik.Controls.Add(altLabel);
-        icerik.Controls.Add(degerLabel);
-        icerik.Controls.Add(lblBaslik);
+        icerik.Controls.Add(lblBaslik, 0, 0);
+        icerik.Controls.Add(degerLabel, 0, 1);
+        icerik.Controls.Add(altLabel, 0, 2);
 
         kart.Controls.Add(icerik);
         kart.Controls.Add(ustSerit);
@@ -219,6 +242,12 @@ public static class UiYardimcisi
         {
             HataGoster($"PDF dışa aktarım hatası:\n{ex.Message}");
         }
+    }
+
+    public static void GrupBaslikAyarla(GroupControl grup)
+    {
+        grup.AppearanceCaption.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        grup.AppearanceCaption.Options.UseTextOptions = true;
     }
 
     public static void HataGoster(string mesaj, string baslik = "Hata") =>

@@ -1,3 +1,4 @@
+using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
@@ -58,15 +59,18 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
 
         // 1. ÜST MOD GÖSTERGE BANDI
         _pnlModBandi.Dock = DockStyle.Top;
-        _pnlModBandi.Height = 48;
+        _pnlModBandi.Height = 54;
         _pnlModBandi.Padding = new Padding(12, 8, 12, 8);
         _pnlModBandi.BorderStyle = BorderStyles.Simple;
         _pnlModBandi.Appearance.BackColor = UiYardimcisi.RenkKartZemin;
         _pnlModBandi.Appearance.Options.UseBackColor = true;
 
-        _lblModDurum.Dock = DockStyle.Left;
-        _lblModDurum.Appearance.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
-        _lblModDurum.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        _lblModDurum.Dock = DockStyle.Fill;
+        _lblModDurum.AutoSizeMode = LabelAutoSizeMode.None;
+        _lblModDurum.Appearance.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+        _lblModDurum.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        _lblModDurum.Appearance.TextOptions.Trimming = Trimming.EllipsisCharacter;
+        _lblModDurum.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         _lblModDurum.Appearance.Options.UseFont = true;
         _lblModDurum.Appearance.Options.UseTextOptions = true;
         _lblModDurum.Text = "🟠 DEMO (ÖRNEK VERİ) MODU AKTİF";
@@ -75,15 +79,19 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         {
             Text = "Örnek Verilere Sıfırla / Demo Verisi Üret",
             Dock = DockStyle.Right,
-            Width = 265
+            Width = 315,
+            Height = 34
         };
         btnDemoSifirla.Appearance.BackColor = UiYardimcisi.RenkKoyuGri;
         btnDemoSifirla.Appearance.ForeColor = Color.White;
+        btnDemoSifirla.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         btnDemoSifirla.Appearance.Options.UseBackColor = true;
         btnDemoSifirla.Appearance.Options.UseForeColor = true;
+        btnDemoSifirla.Appearance.Options.UseTextOptions = true;
         btnDemoSifirla.Click += async (_, _) => await DemoVerisineSifirlaAsync();
 
         _pnlModBandi.Controls.Add(_lblModDurum);
+        _pnlModBandi.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 10 });
         _pnlModBandi.Controls.Add(btnDemoSifirla);
 
         // 2. ANA DİKEY BÖLME (ÜST: API/XML + SENKRON | ALT: HAKEDİŞ DOĞRULAMA RAPORU)
@@ -91,30 +99,37 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         {
             Dock = DockStyle.Fill,
             Horizontal = false,
-            SplitterPosition = 295
+            SplitterPosition = 335
         };
 
-        // --- ÜST PANEL: SOL KİMLİK & XML | SAĞ SENKRONİZASYON ---
-        var splitUst = new SplitContainerControl
+        // --- ÜST PANEL: 50% / 50% ORANTILI YERLEŞİM (Kırpılmayı tamamen önler) ---
+        var ustGrid = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            Horizontal = true,
-            SplitterPosition = 580
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = new Padding(0)
         };
+        ustGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        ustGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        ustGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
+        // Sol: API & XML Ayarları
         var grpKimlik = new GroupControl
         {
             Text = "Trendyol Partner API & Tedarikçi XML Ayarları (appsettings.Local.json)",
             Dock = DockStyle.Fill,
-            Padding = new Padding(8)
+            Margin = new Padding(0, 0, 4, 0),
+            Padding = new Padding(10)
         };
+        UiYardimcisi.GrupBaslikAyarla(grpKimlik);
 
         var tblKimlik = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2
         };
-        tblKimlik.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 135f));
+        tblKimlik.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145f));
         tblKimlik.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
         _txtSupplierId.Properties.NullValuePrompt = "Trendyol Satıcı (Supplier) ID";
@@ -132,19 +147,20 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         var kimlikButonBar = new FlowLayoutPanel
         {
             Dock = DockStyle.Bottom,
-            Height = 40,
-            Padding = new Padding(0, 4, 0, 2),
-            WrapContents = false
+            AutoSize = true,
+            MinimumSize = new Size(0, 44),
+            Padding = new Padding(0, 6, 0, 2),
+            WrapContents = true
         };
 
-        var btnBilgiKaydet = new SimpleButton { Text = "Bilgileri Kaydet", Width = 120, Height = 30 };
+        var btnBilgiKaydet = new SimpleButton { Text = "Bilgileri Kaydet", Width = 135, Height = 32, Margin = new Padding(0, 2, 6, 2) };
         btnBilgiKaydet.Appearance.BackColor = UiYardimcisi.RenkMavi;
         btnBilgiKaydet.Appearance.ForeColor = Color.White;
         btnBilgiKaydet.Appearance.Options.UseBackColor = true;
         btnBilgiKaydet.Appearance.Options.UseForeColor = true;
         btnBilgiKaydet.Click += (_, _) => KimlikBilgileriniKaydet();
 
-        _btnBaglantiTest = new SimpleButton { Text = "Bağlantıyı Test Et", Width = 140, Height = 30 };
+        _btnBaglantiTest = new SimpleButton { Text = "Bağlantıyı Test Et", Width = 155, Height = 32, Margin = new Padding(0, 2, 6, 2) };
         _btnBaglantiTest.Appearance.BackColor = UiYardimcisi.RenkTrendyolTuruncu;
         _btnBaglantiTest.Appearance.ForeColor = Color.White;
         _btnBaglantiTest.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
@@ -153,7 +169,7 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         _btnBaglantiTest.Appearance.Options.UseFont = true;
         _btnBaglantiTest.Click += async (_, _) => await BaglantiTestEtAsync();
 
-        _btnXmlGuncelle = new SimpleButton { Text = "XML'den Stok/Fiyat Güncelle", Width = 190, Height = 30 };
+        _btnXmlGuncelle = new SimpleButton { Text = "XML'den Stok/Fiyat Güncelle", Width = 225, Height = 32, Margin = new Padding(0, 2, 0, 2) };
         _btnXmlGuncelle.Appearance.BackColor = UiYardimcisi.RenkYesil;
         _btnXmlGuncelle.Appearance.ForeColor = Color.White;
         _btnXmlGuncelle.Appearance.Options.UseBackColor = true;
@@ -164,26 +180,31 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
 
         grpKimlik.Controls.Add(tblKimlik);
         grpKimlik.Controls.Add(kimlikButonBar);
-        splitUst.Panel1.Controls.Add(grpKimlik);
 
         // Sağ: Tarih Aralığı & Veri Çekme
         var grpSenkron = new GroupControl
         {
             Text = "Canlı Veri Senkronizasyonu (Ürünler + Siparişler + Hakedişler)",
             Dock = DockStyle.Fill,
-            Padding = new Padding(8)
+            Margin = new Padding(4, 0, 0, 0),
+            Padding = new Padding(10)
         };
+        UiYardimcisi.GrupBaslikAyarla(grpSenkron);
 
         var tarihBar = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 76,
-            ColumnCount = 4
+            Height = 114,
+            ColumnCount = 4,
+            RowCount = 3
         };
-        tarihBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80f));
+        tarihBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82f));
         tarihBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-        tarihBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 60f));
+        tarihBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 58f));
         tarihBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        tarihBar.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
+        tarihBar.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f));
+        tarihBar.RowStyles.Add(new RowStyle(SizeType.Absolute, 40f));
 
         _dtBaslangic.DateTime = DateTime.Today.AddDays(-30);
         _dtBitis.DateTime = DateTime.Today;
@@ -193,23 +214,37 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         tarihBar.Controls.Add(new LabelControl { Text = "Bitiş:" }, 2, 0);
         tarihBar.Controls.Add(_dtBitis, 3, 0);
 
-        var hizliGunBar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-        var btn30 = HizliGunButonu("Son 30 Gün", 30);
-        var btn90 = HizliGunButonu("Son 90 Gün", 90);
-        var btn180 = HizliGunButonu("Son 180 Gün", 180);
+        var hizliGunBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            WrapContents = false,
+            Margin = new Padding(0, 2, 0, 2)
+        };
+        var btn30 = HizliGunButonu("Son 30 Gün", 30, 110);
+        var btn90 = HizliGunButonu("Son 90 Gün", 90, 110);
+        var btn180 = HizliGunButonu("Son 180 Gün", 180, 118);
+        hizliGunBar.Controls.AddRange([btn30, btn90, btn180]);
 
-        _btnVeriCek = new SimpleButton { Text = "Trendyol Hesabımdan Verileri Çek", Width = 235, Height = 30 };
+        tarihBar.Controls.Add(hizliGunBar, 0, 1);
+        tarihBar.SetColumnSpan(hizliGunBar, 4);
+
+        _btnVeriCek = new SimpleButton
+        {
+            Text = "Trendyol Hesabımdan Verileri Çek (Canlı Mod)",
+            Dock = DockStyle.Fill,
+            Height = 34,
+            Margin = new Padding(0, 2, 0, 4)
+        };
         _btnVeriCek.Appearance.BackColor = UiYardimcisi.RenkTrendyolTuruncu;
         _btnVeriCek.Appearance.ForeColor = Color.White;
-        _btnVeriCek.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        _btnVeriCek.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
         _btnVeriCek.Appearance.Options.UseBackColor = true;
         _btnVeriCek.Appearance.Options.UseForeColor = true;
         _btnVeriCek.Appearance.Options.UseFont = true;
         _btnVeriCek.Click += async (_, _) => await TrendyolVerileriniCekAsync();
 
-        hizliGunBar.Controls.AddRange([btn30, btn90, btn180, _btnVeriCek]);
-        tarihBar.Controls.Add(hizliGunBar, 0, 1);
-        tarihBar.SetColumnSpan(hizliGunBar, 4);
+        tarihBar.Controls.Add(_btnVeriCek, 0, 2);
+        tarihBar.SetColumnSpan(_btnVeriCek, 4);
 
         _progressBar.Properties.ShowTitle = true;
         _progressBar.Properties.PercentView = true;
@@ -225,9 +260,10 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         grpSenkron.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 5 });
         grpSenkron.Controls.Add(_progressBar);
         grpSenkron.Controls.Add(tarihBar);
-        splitUst.Panel2.Controls.Add(grpSenkron);
 
-        splitAna.Panel1.Controls.Add(splitUst);
+        ustGrid.Controls.Add(grpKimlik, 0, 0);
+        ustGrid.Controls.Add(grpSenkron, 1, 0);
+        splitAna.Panel1.Controls.Add(ustGrid);
 
         // --- ALT PANEL: HAKEDİŞ DOĞRULAMA RAPORU (VALIDATION) ---
         var grpDogrulama = new GroupControl
@@ -236,11 +272,12 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
             Dock = DockStyle.Fill,
             Padding = new Padding(6)
         };
+        UiYardimcisi.GrupBaslikAyarla(grpDogrulama);
 
         var kpiPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 104,
+            Height = 118,
             ColumnCount = 4,
             RowCount = 1
         };
@@ -256,12 +293,19 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         var dogrulamaBar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 38,
-            Padding = new Padding(2, 4, 2, 2),
-            WrapContents = false
+            AutoSize = true,
+            MinimumSize = new Size(0, 42),
+            Padding = new Padding(2, 5, 2, 4),
+            WrapContents = true
         };
 
-        _btnKomisyonUygula = new SimpleButton { Text = "Gerçek Komisyon Oranlarını Ürünlere Uygula", Width = 290, Height = 30 };
+        _btnKomisyonUygula = new SimpleButton
+        {
+            Text = "Gerçek Komisyon Oranlarını Ürünlere Uygula",
+            Width = 355,
+            Height = 32,
+            Margin = new Padding(0, 2, 8, 2)
+        };
         _btnKomisyonUygula.Appearance.BackColor = UiYardimcisi.RenkMor;
         _btnKomisyonUygula.Appearance.ForeColor = Color.White;
         _btnKomisyonUygula.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
@@ -270,7 +314,13 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         _btnKomisyonUygula.Appearance.Options.UseFont = true;
         _btnKomisyonUygula.Click += async (_, _) => await KomisyonOranlariniUygulaAsync();
 
-        var btnExcel = new SimpleButton { Text = "Doğrulama Raporunu Excel'e Aktar", Width = 225, Height = 30 };
+        var btnExcel = new SimpleButton
+        {
+            Text = "Doğrulama Raporunu Excel'e Aktar",
+            Width = 265,
+            Height = 32,
+            Margin = new Padding(0, 2, 0, 2)
+        };
         btnExcel.Appearance.BackColor = UiYardimcisi.RenkYesil;
         btnExcel.Appearance.ForeColor = Color.White;
         btnExcel.Appearance.Options.UseBackColor = true;
@@ -430,7 +480,6 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
     {
         try
         {
-            // Önce formdaki güncel anahtarları yerel dosyaya kaydet
             YerelYapilandirmaServisi.Guncelle(c =>
             {
                 c.TrendyolSupplierId = string.IsNullOrWhiteSpace(_txtSupplierId.Text) ? null : _txtSupplierId.Text.Trim();
@@ -441,7 +490,7 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
             Cursor = Cursors.WaitCursor;
             _btnVeriCek.Enabled = false;
             _progressBar.EditValue = 0;
-            LogEkle($"Senkronizasyon başlatıldı ({_dtBaslangic.DateTime:dd.MM.yyyy} - {_dtBitis.DateTime:dd.MM.yyyy})...");
+            LogEkle($"Canlı senkronizasyon başlatıldı ({_dtBaslangic.DateTime:dd.MM.yyyy} - {_dtBitis.DateTime:dd.MM.yyyy})...");
 
             var progress = new Progress<(int Yuzde, string Mesaj)>(p =>
             {
@@ -577,9 +626,9 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         }
     }
 
-    private SimpleButton HizliGunButonu(string metin, int gun)
+    private SimpleButton HizliGunButonu(string metin, int gun, int genislik)
     {
-        var btn = new SimpleButton { Text = metin, Width = 88, Height = 30 };
+        var btn = new SimpleButton { Text = metin, Width = genislik, Height = 30, Margin = new Padding(0, 2, 6, 2) };
         btn.Click += (_, _) =>
         {
             _dtBitis.DateTime = DateTime.Today;
@@ -601,7 +650,8 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
     private static void SatirEkle(TableLayoutPanel table, int row, string etiket, Control kontrol)
     {
         var lbl = new LabelControl { Text = etiket, Dock = DockStyle.Fill };
-        lbl.Appearance.TextOptions.VAlignment = DevExpress.Utils.VertAlignment.Center;
+        lbl.Appearance.TextOptions.VAlignment = VertAlignment.Center;
+        lbl.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         lbl.Appearance.Options.UseTextOptions = true;
         table.Controls.Add(lbl, 0, row);
         table.Controls.Add(kontrol, 1, row);

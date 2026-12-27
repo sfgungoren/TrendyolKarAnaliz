@@ -523,6 +523,71 @@ public class SetServisi : ISetServisi
             oneriler.Add(oneri);
         }
 
+        // 4. Öncelik (Çapraz Satış / Kargo Paylaşımı): Küçük/gerçek mağazalarda (ör. 5 ürün)
+        // kargo oranı >= %15 veya düşük/negatif kârlı ürünler için kategori farkı gözetmeksizin
+        // en az 1-3 akıllı çapraz satış seti öner
+        var hedefMinimumOneri = Math.Min(3, urunler.Count - 1);
+        if (oneriler.Count < hedefMinimumOneri)
+        {
+            var adayTetikleyiciler = urunler
+                .Where(u =>
+                    (kirilimlar[u.Id].SatisFiyati > 0 && (kirilimlar[u.Id].KargoToplam / kirilimlar[u.Id].SatisFiyati) >= 0.15m) ||
+                    kirilimlar[u.Id].NetKar <= 0m)
+                .OrderByDescending(u => kirilimlar[u.Id].KargoOraniYuzde)
+                .ThenBy(u => kirilimlar[u.Id].NetKar)
+                .ToList();
+
+            if (adayTetikleyiciler.Count == 0)
+            {
+                adayTetikleyiciler = urunler
+                    .OrderByDescending(u => kirilimlar[u.Id].KargoOraniYuzde)
+                    .ToList();
+            }
+
+            foreach (var tetikleyici in adayTetikleyiciler)
+            {
+                if (oneriler.Count >= hedefMinimumOneri)
+                    break;
+
+                var partnerAdaylari = urunler
+                    .Where(u => u.Id != tetikleyici.Id)
+                    .OrderByDescending(u => string.Equals(u.Kategori, tetikleyici.Kategori, StringComparison.OrdinalIgnoreCase))
+                    .ThenByDescending(u => kirilimlar[u.Id].NetKar)
+                    .ThenBy(u => u.Desi)
+                    .ToList();
+
+                foreach (var partner in partnerAdaylari)
+                {
+                    var kume = new List<Urun> { tetikleyici, partner };
+                    var imza = ImzaOlustur(kume);
+                    if (!gorulenImzalar.Add(imza))
+                        continue;
+
+                    var kisaAd1 = tetikleyici.Baslik.Length > 22 ? tetikleyici.Baslik[..22].Trim() : tetikleyici.Baslik;
+                    var kisaAd2 = partner.Baslik.Length > 22 ? partner.Baslik[..22].Trim() : partner.Baslik;
+                    var setAdi = $"Avantajlı İkili Set ({kisaAd1} + {kisaAd2})";
+
+                    var tetikKirilim = kirilimlar[tetikleyici.Id];
+                    var neden = tetikKirilim.NetKar <= 0
+                        ? $"Tekil satışta zararlı ({tetikKirilim.NetKar:N2} ₺) — kargo paylaşımı ile kâra geçirme"
+                        : $"Kargo oranı %{tetikKirilim.KargoOraniYuzde:N1} — çapraz satış ve tek kargo paylaşımı";
+
+                    var oneri = await OneriOlusturAsync(
+                        kume,
+                        tetikleyici,
+                        kirilimlar,
+                        ayar,
+                        setAdi,
+                        neden: neden,
+                        kaynak: "Çapraz Satış / Kargo Paylaşımı",
+                        imza);
+
+                    oneriler.Add(oneri);
+                    break;
+                }
+            }
+        }
+
         return oneriler
             .OrderByDescending(o => o.TahminiKargoTasarrufu)
             .ThenByDescending(o => o.TahminiSetNetKari)

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using TrendyolKarAnaliz.DataAccess.Context;
 using TrendyolKarAnaliz.Entities.Entities;
@@ -17,7 +18,8 @@ public static class DataSeeder
     private const string CargoBaremCsvFileName = "cargo_barem_rates.csv";
 
     /// <summary>
-    /// Veritabanı yoksa oluşturur ve tüm başlangıç verilerini idempotent biçimde yükler.
+    /// Veritabanı yoksa oluşturur ve tarife + satıcı ayarlarını idempotent olarak yükler.
+    /// Canlı Trendyol API modu aktifse (appsettings.Local.json -> CanliApiModu=true) demo ürün/sipariş eklemez.
     /// </summary>
     public static async Task SeedAsync(
         AppDbContext context,
@@ -34,8 +36,44 @@ public static class DataSeeder
         await SeedKargoTarifeleriAsync(context, Path.Combine(seedDir, CargoCsvFileName), cancellationToken);
         await SeedKargoBaremTarifeleriAsync(context, Path.Combine(seedDir, CargoBaremCsvFileName), cancellationToken);
         await SeedSaticiAyarlariAsync(context, cancellationToken);
+
+        if (CanliApiModuAktifMi())
+            return;
+
         await SeedOrnekUrunlerAsync(context, cancellationToken);
         await SeedOrnekSiparisHakedisleriAsync(context, cancellationToken);
+    }
+
+    private static bool CanliApiModuAktifMi()
+    {
+        foreach (var baslangic in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() }
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var current = new DirectoryInfo(baslangic);
+            for (var seviye = 0; seviye < 6 && current is not null; seviye++)
+            {
+                var configYolu = Path.Combine(current.FullName, "appsettings.Local.json");
+                if (File.Exists(configYolu))
+                {
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(File.ReadAllText(configYolu, Encoding.UTF8));
+                        if (doc.RootElement.TryGetProperty("CanliApiModu", out var prop) &&
+                            prop.ValueKind == JsonValueKind.True)
+                        {
+                            return true;
+                        }
+                    }
+                    catch
+                    {
+                        return false;
+                    }
+                    return false;
+                }
+                current = current.Parent;
+            }
+        }
+        return false;
     }
 
     /// <summary>
