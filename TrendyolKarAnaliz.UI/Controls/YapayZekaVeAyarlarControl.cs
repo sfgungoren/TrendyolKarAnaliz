@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using TrendyolKarAnaliz.Business.Exceptions;
@@ -24,8 +25,8 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
     // Satıcı Ayarları Kontrolleri
     private readonly TextEdit _txtSirketAdi = new() { Dock = DockStyle.Fill };
     private readonly ComboBoxEdit _cmbSeviye = new() { Dock = DockStyle.Fill };
-    private readonly CheckEdit _chkKadinGirisimci = new() { Text = "Kadın Girişimci Desteği Aktif" };
-    private readonly CheckEdit _chkLokasyonBazli = new() { Text = "Lokasyon Bazlı Satıcı İndirimi Aktif" };
+    private readonly CheckEdit _chkKadinGirisimci = new() { Text = "Kadın Girişimci Desteği Aktif", Dock = DockStyle.Fill };
+    private readonly CheckEdit _chkLokasyonBazli = new() { Text = "Lokasyon Bazlı Satıcı İndirimi Aktif", Dock = DockStyle.Fill };
     private readonly ComboBoxEdit _cmbVarsayilanKargo = new() { Dock = DockStyle.Fill };
     private readonly SpinEdit _spnPlatformBedeli = new() { Dock = DockStyle.Fill };
     private readonly SpinEdit _spnKdvMahs = new() { Dock = DockStyle.Fill };
@@ -60,13 +61,16 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
         var hizliPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 148,
+            Height = 120,
             ColumnCount = 2,
-            RowCount = 4,
+            RowCount = 3,
             Padding = new Padding(0, 2, 0, 6)
         };
-        hizliPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
-        hizliPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
+        hizliPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56f));
+        hizliPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44f));
+        hizliPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));
+        hizliPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));
+        hizliPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f));
 
         var btnHizli1 = HizliSoruButonu(
             "En düşük marjlı ürünlerim hangileri ve ne yapmalıyım?",
@@ -77,7 +81,7 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
             async () => await AsistanaSorAsync("En kârlı kategorim ve ürünlerim için hangi Trendyol kampanya tipini (Ortak Finansman, Komisyon İndirimli, Kupon, Sepet Büyütme) önerirsin?"));
 
         var btnHizli3 = HizliSoruButonu(
-            "Seçili ürün için SEO uyumlu Trendyol başlığı yaz",
+            "SEO Başlık & Açıklama Öner",
             async () =>
             {
                 var urun = _urunler.FirstOrDefault(u => _lkpSeoUrun.EditValue is int id && u.Id == id)
@@ -86,6 +90,10 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
                 await AsistanaSorAsync(
                     $"'{urunBilgi}' ürünü için Trendyol arama algoritmasına uygun, yüksek dönüşümlü 3 alternatif SEO ürün başlığı ve 5 maddelik ikna edici ürün açıklaması yaz.");
             });
+        btnHizli3.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Center;
+        btnHizli3.Margin = new Padding(6, 3, 0, 3);
+
+        _lkpSeoUrun.Margin = new Padding(0, 5, 4, 5);
 
         hizliPanel.Controls.Add(btnHizli1, 0, 0);
         hizliPanel.SetColumnSpan(btnHizli1, 2);
@@ -130,9 +138,12 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
         soruBar.Controls.Add(_btnSor, 1, 0);
 
         _memoCevap.Properties.ReadOnly = true;
+        _memoCevap.Properties.WordWrap = true;
         _memoCevap.Properties.ScrollBars = ScrollBars.Vertical;
+        _memoCevap.Properties.Appearance.Font = new Font("Segoe UI", 9.5F);
+        _memoCevap.Properties.Appearance.Options.UseFont = true;
         _memoCevap.Properties.NullValuePrompt =
-            "Yapay zeka yanıtları burada görüntülenecektir.\nNot: Sağ panelden Gemini API anahtarınızı yerel appsettings.Local.json dosyasına kaydedebilirsiniz.";
+            $"Yapay zeka yanıtları burada görüntülenecektir.{Environment.NewLine}Not: Sağ panelden Gemini API anahtarınızı yerel appsettings.Local.json dosyasına kaydedebilirsiniz.";
 
         grpAi.Controls.Add(_memoCevap);
         grpAi.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 6 });
@@ -155,7 +166,7 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
         {
             Text = "Satıcı Profili & Kâr Hesaplama Ayarları",
             Dock = DockStyle.Top,
-            Height = 355,
+            Height = 370,
             Padding = new Padding(10)
         };
         UiYardimcisi.GrupBaslikAyarla(grpSatici);
@@ -163,10 +174,21 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
         var ayarTable = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 2
+            ColumnCount = 2,
+            RowCount = 8
         };
-        ayarTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 170f));
+        ayarTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 165f));
         ayarTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        for (var i = 0; i < 8; i++)
+            ayarTable.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
+
+        _chkKadinGirisimci.Properties.AutoWidth = false;
+        _chkKadinGirisimci.Properties.Caption = "Kadın Girişimci Desteği Aktif";
+        _chkKadinGirisimci.Margin = new Padding(3, 4, 3, 4);
+
+        _chkLokasyonBazli.Properties.AutoWidth = false;
+        _chkLokasyonBazli.Properties.Caption = "Lokasyon Bazlı Satıcı İndirimi Aktif";
+        _chkLokasyonBazli.Margin = new Padding(3, 4, 3, 4);
 
         _cmbSeviye.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;
         _cmbSeviye.Properties.Items.AddRange([SaticiSeviyesi.Seviye3, SaticiSeviyesi.Seviye4, SaticiSeviyesi.Seviye5]);
@@ -178,8 +200,10 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
 
         SatirEkle(ayarTable, 0, "Şirket / Mağaza Adı:", _txtSirketAdi);
         SatirEkle(ayarTable, 1, "Satıcı Seviyesi:", _cmbSeviye);
-        ayarTable.Controls.Add(_chkKadinGirisimci, 1, 2);
-        ayarTable.Controls.Add(_chkLokasyonBazli, 1, 3);
+        ayarTable.Controls.Add(_chkKadinGirisimci, 0, 2);
+        ayarTable.SetColumnSpan(_chkKadinGirisimci, 2);
+        ayarTable.Controls.Add(_chkLokasyonBazli, 0, 3);
+        ayarTable.SetColumnSpan(_chkLokasyonBazli, 2);
         SatirEkle(ayarTable, 4, "Varsayılan Kargo:", _cmbVarsayilanKargo);
         SatirEkle(ayarTable, 5, "Platform Bedeli (₺):", _spnPlatformBedeli);
         SatirEkle(ayarTable, 6, "KDV Mahsuplaşma (%):", _spnKdvMahs);
@@ -310,17 +334,24 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
             _btnSor.Enabled = false;
             _txtSoru.Text = soru;
             _memoCevap.Text = "Gemini 3.5 Flash Lite mağaza verilerinizi analiz ediyor, lütfen bekleyin...";
+            _memoCevap.SelectionStart = 0;
+            _memoCevap.SelectionLength = 0;
 
             await using var kapsam = UygulamaServisKonteyneri.KapsamOlustur();
             var ozet = await kapsam.RaporServisi.DashboardOzetiGetirAsync();
             var urunler = await kapsam.UrunServisi.TumunuGetirAsync();
 
             var yanit = await kapsam.YapayZekaServisi.SaticiAsistaniSorAsync(soru, ozet, urunler);
-            _memoCevap.Text = yanit;
+            _memoCevap.Text = MarkdowniDuzMetneCevir(yanit);
+            _memoCevap.SelectionStart = 0;
+            _memoCevap.SelectionLength = 0;
+            _memoCevap.ScrollToCaret();
         }
         catch (YapayZekaServisException ex)
         {
             _memoCevap.Text = ex.Message;
+            _memoCevap.SelectionStart = 0;
+            _memoCevap.SelectionLength = 0;
             UiYardimcisi.UyariGoster(ex.Message, "Gemini AI Uyarısı");
         }
         catch (Exception ex)
@@ -331,6 +362,16 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
         {
             _btnSor.Enabled = true;
             Cursor = Cursors.Default;
+            _memoCevap.SelectionStart = 0;
+            _memoCevap.SelectionLength = 0;
+            if (IsHandleCreated)
+            {
+                BeginInvoke(() =>
+                {
+                    _memoCevap.SelectionStart = 0;
+                    _memoCevap.SelectionLength = 0;
+                });
+            }
         }
     }
 
@@ -390,9 +431,83 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
             Height = 30
         };
         btn.Appearance.TextOptions.HAlignment = DevExpress.Utils.HorzAlignment.Near;
+        btn.Appearance.TextOptions.HotkeyPrefix = DevExpress.Utils.HKeyPrefix.None;
         btn.Appearance.Options.UseTextOptions = true;
         btn.Click += (_, _) => onClick();
         return btn;
+    }
+
+    private static string MarkdowniDuzMetneCevir(string? metin)
+    {
+        if (string.IsNullOrWhiteSpace(metin))
+            return string.Empty;
+
+        var satirlar = metin
+            .Replace("\r\n", "\n")
+            .Replace("\r", "\n")
+            .Split('\n');
+
+        var sonuc = new List<string>(satirlar.Length + 8);
+
+        foreach (var hamSatir in satirlar)
+        {
+            var kirpilmis = hamSatir.Trim();
+
+            // Yatay ayırıcı çizgileri (---, ***, ___) temizle
+            if (Regex.IsMatch(kirpilmis, @"^([-*_])\1{2,}$"))
+            {
+                if (sonuc.Count > 0 && !string.IsNullOrEmpty(sonuc[^1]))
+                    sonuc.Add(string.Empty);
+                continue;
+            }
+
+            // Markdown başlıkları (#, ##, ### ...)
+            var baslikEslesme = Regex.Match(kirpilmis, @"^#{1,6}\s+(.+)$");
+            if (baslikEslesme.Success)
+            {
+                var baslik = SatirIciMarkdownTemizle(baslikEslesme.Groups[1].Value).Trim();
+                if (sonuc.Count > 0 && !string.IsNullOrEmpty(sonuc[^1]))
+                    sonuc.Add(string.Empty);
+                sonuc.Add(baslik);
+                sonuc.Add(string.Empty);
+                continue;
+            }
+
+            // Madde işaretleri (*, -, +) -> "• "
+            var maddeEslesme = Regex.Match(hamSatir, @"^(\s*)[*\-+]\s+(.+)$");
+            if (maddeEslesme.Success)
+            {
+                var girinti = maddeEslesme.Groups[1].Value.Length >= 2 ? "  " : string.Empty;
+                var icerik = SatirIciMarkdownTemizle(maddeEslesme.Groups[2].Value).Trim();
+                sonuc.Add($"{girinti}• {icerik}");
+                continue;
+            }
+
+            // Boş satır (arka arkaya birden fazla boş satır biriktirme)
+            if (string.IsNullOrEmpty(kirpilmis))
+            {
+                if (sonuc.Count > 0 && !string.IsNullOrEmpty(sonuc[^1]))
+                    sonuc.Add(string.Empty);
+                continue;
+            }
+
+            sonuc.Add(SatirIciMarkdownTemizle(hamSatir).TrimEnd());
+        }
+
+        while (sonuc.Count > 0 && string.IsNullOrEmpty(sonuc[^1]))
+            sonuc.RemoveAt(sonuc.Count - 1);
+
+        return string.Join(Environment.NewLine, sonuc);
+    }
+
+    private static string SatirIciMarkdownTemizle(string satir)
+    {
+        var temiz = Regex.Replace(satir, @"\*\*(.+?)\*\*", "$1");
+        temiz = Regex.Replace(temiz, @"__(.+?)__", "$1");
+        temiz = Regex.Replace(temiz, @"`([^`]+)`", "$1");
+        temiz = Regex.Replace(temiz, @"(?<!\w)\*([^\*\r\n]+?)\*(?!\w)", "$1");
+        temiz = temiz.Replace("**", string.Empty);
+        return temiz;
     }
 
     private static void SpinHazirla(SpinEdit spn, decimal min, decimal max)
