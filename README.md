@@ -14,7 +14,7 @@ Bu uygulama:
 - Yüksek kargo oranlı veya düşük marjlı ürünleri **tek kargo avantajlı setler (bundle)** halinde gruplar ve stok `0`'a düştüğünde bağlı setleri otomatik pasife çeker,
 - **Sipariş & hakediş mutabakatı** ile beklenen ve gerçekleşen ödemeler arasındaki sapmayı (`₺` / `%`) takip eder,
 - **Gerçek Trendyol Partner API** üzerinden ürün, sipariş ve hakediş (settlements) verilerini çekip yerel veritabanı ile doğrular,
-- **Google Gemini 2.5 Flash** entegrasyonu ile kâr/set analizi, finansal soru-cevap ve SEO uyumlu ürün başlığı/açıklaması üretir.
+- **Google Gemini 3.5 Flash Lite** entegrasyonu ile kâr/set analizi, finansal soru-cevap ve SEO uyumlu ürün başlığı/açıklaması üretir.
 
 ---
 
@@ -26,7 +26,7 @@ Bu uygulama:
 | Masaüstü Arayüzü | Windows Forms + **DevExpress 26.2.3** (`Office 2019 Black` Koyu SaaS Tema + `#FF6000` Trendyol Turuncusu) |
 | Grafik ve Raporlama | DevExpress `ChartControl` (Bar & Doughnut), `XtraReport` (`KarlilikRaporu`), Excel/PDF Dışa Aktarım |
 | ORM ve Veritabanı | Entity Framework Core 10 + SQLite (`trendyol_analiz.db`) |
-| Dış Entegrasyonlar | **Trendyol Partner Integration API** (Basic Auth, 15 günlük dilimleme, HTTP 429 retry), Tedarikçi XML (`XDocument`), **Gemini 2.5 Flash REST API** |
+| Dış Entegrasyonlar | **Trendyol Partner Integration API** (Basic Auth, 15 günlük dilimleme, HTTP 429 retry), Tedarikçi XML (`XDocument`), **Gemini 3.5 Flash Lite REST API** |
 | Otomatik Testler | **xUnit** (`TrendyolKarAnaliz.Tests`) — 40+ birim ve entegrasyon testi |
 
 ---
@@ -67,7 +67,7 @@ TrendyolKarAnaliz.sln
 5. **Sipariş & Hakediş Mutabakatı:** Durum filtreleme, vadesi geçmiş (kırmızı) ve mutabık (yeşil) koşullu satır renklendirmesi, manuel mutabakat + sapma (`₺` / `%`) hesabı ve Excel dışa aktarım.
 6. **Trendyol API & Doğrulama:** Canlı Trendyol Partner API bağlantısı, tarih aralıklı ürün/sipariş/hakediş çekme, Hakediş Doğrulama Raporu, gerçek komisyon oranlarını ürünlere uygulama, tedarikçi XML stok/fiyat güncelleme ve mevcut ürünlere tek tıkla tutarlı sipariş/set/kampanya verisi üretme.
 7. **Kargo & Komisyon Tarifeleri:** 3 sekmeli (`Komisyon Tarifeleri`, `Desi Kargo`, `Barem Altı Kargo`) aranabilir ve düzenlenebilir tarife editörü.
-8. **AI Satıcı Asistanı & Ayarlar:** Gemini 2.5 Flash destekli finans & Trendyol SEO asistanı, satıcı profil ayarları ve yerel API anahtarı yönetimi.
+8. **AI Satıcı Asistanı & Ayarlar:** Gemini 3.5 Flash Lite destekli finans & Trendyol SEO asistanı, satıcı profil ayarları ve yerel API anahtarı yönetimi.
 
 - **Üst Araç Çubuğu:** Aktif mod rozeti (`🟢 CANLI TRENDYOL API` / `🟠 DEMO MODU`), **Bildirim Zili** (stok `0` ürünler, vadesi geçmiş ödemeler, zarar riskli kampanyalar), **PDF / Yazdırılabilir Rapor (`XtraReport`)** önizleme ve **Verileri Yenile**.
 

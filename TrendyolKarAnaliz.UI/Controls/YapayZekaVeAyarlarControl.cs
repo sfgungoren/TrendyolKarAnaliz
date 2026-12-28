@@ -51,7 +51,7 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
         // --- SOL: GEMİNİ AI SATICI ASİSTANI ---
         var grpAi = new GroupControl
         {
-            Text = "Gemini 2.5 Flash — Yapay Zeka Satıcı & SEO Asistanı",
+            Text = "Gemini 3.5 Flash Lite — Yapay Zeka Satıcı & SEO Asistanı",
             Dock = DockStyle.Fill,
             Padding = new Padding(10)
         };
@@ -309,7 +309,7 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
             Cursor = Cursors.WaitCursor;
             _btnSor.Enabled = false;
             _txtSoru.Text = soru;
-            _memoCevap.Text = "Gemini 2.5 Flash mağaza verilerinizi analiz ediyor, lütfen bekleyin...";
+            _memoCevap.Text = "Gemini 3.5 Flash Lite mağaza verilerinizi analiz ediyor, lütfen bekleyin...";
 
             await using var kapsam = UygulamaServisKonteyneri.KapsamOlustur();
             var ozet = await kapsam.RaporServisi.DashboardOzetiGetirAsync();

@@ -157,10 +157,23 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         var tblKimlik = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 2
+            ColumnCount = 2,
+            RowCount = 5
         };
         tblKimlik.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145f));
         tblKimlik.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        tblKimlik.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));
+        tblKimlik.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));
+        tblKimlik.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));
+        tblKimlik.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));
+        tblKimlik.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+        foreach (var txt in new[] { _txtSupplierId, _txtApiKey, _txtApiSecret, _txtXmlUrl })
+        {
+            txt.Dock = DockStyle.None;
+            txt.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            txt.Margin = new Padding(0, 4, 0, 4);
+        }
 
         _txtSupplierId.Properties.NullValuePrompt = "Trendyol Satıcı (Supplier) ID";
         _txtApiKey.Properties.UseSystemPasswordChar = true;

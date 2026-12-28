@@ -97,7 +97,7 @@ public class KampanyalarControl : XtraUserControl, IVeriYenilenebilir
             ColumnCount = 2,
             Padding = new Padding(4)
         };
-        formTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 175f));
+        formTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 205f));
         formTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
 
         _cmbTip.Properties.TextEditStyle = TextEditStyles.DisableTextEditor;

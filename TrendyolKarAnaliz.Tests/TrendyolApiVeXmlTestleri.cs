@@ -115,6 +115,24 @@ public class TrendyolApiVeXmlTestleri
     }
 
     [Fact]
+    public async Task TrendyolApi_Http426UpgradeRequired_AnlasilirTurkceMesajVeTamGovdeDondurur()
+    {
+        const string uzunJson = """{"errors":[{"key":"api.upgrade.required","message":"Bu endpoint, platform sürüm yükseltmesi nedeniyle yeni versiyona taşınmıştır ve artık desteklenmemektedir."}]}""";
+        using var http = new HttpClient(new MockHttpHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.UpgradeRequired)
+            {
+                Content = new StringContent(uzunJson, Encoding.UTF8, "application/json")
+            }));
+
+        var api = new TrendyolApiServisi(http, rateLimitBeklemeMs: 0);
+        var ex = await Assert.ThrowsAsync<TrendyolApiException>(() => api.BaglantiTestEtAsync("123", "k", "s"));
+
+        Assert.Equal(426, ex.HttpDurumKodu);
+        Assert.Contains("Trendyol bu ürün endpoint sürümünü güncellediği için HTTP 426 döndü; kayıtlı yerel ürünler korundu.", ex.Message);
+        Assert.Contains("artık desteklenmemektedir", ex.Message);
+    }
+
+    [Fact]
     public async Task TrendyolApi_Http429OtomatikTekrarDener_UcDenemeSonrasiHataFirlatir()
     {
         // Senaryo A: 2 kez 429, 3. denemede 200 -> başarıyla kurtarır

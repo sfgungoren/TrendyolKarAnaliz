@@ -8,13 +8,25 @@ using TrendyolKarAnaliz.Entities.Entities;
 namespace TrendyolKarAnaliz.Business.Services.AI;
 
 /// <summary>
-/// Google Gemini 2.5 Flash REST API üzerinden çalışan yapay zeka danışmanlık servisi.
+/// Google Gemini 3.5 Flash Lite REST API üzerinden çalışan yapay zeka danışmanlık servisi.
 /// API anahtarı asla koda gömülmez; appsettings.Local.json veya GEMINI_API_KEY ortam değişkeninden okunur.
 /// </summary>
 public class GeminiYapayZekaServisi : IYapayZekaServisi
 {
+    public const string VarsayilanModel = "gemini-3.5-flash-lite";
+
     public const string GeminiEndpointUrl =
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
+
+    private static readonly string[] DesteklenenModeller =
+    [
+        "gemini-3.5-flash-lite",
+        "gemini-3-flash-preview",
+        "gemini-flash-lite-latest"
+    ];
+
+    public static string ModelEndpointOlustur(string modelAdi) =>
+        $"https://generativelanguage.googleapis.com/v1beta/models/{modelAdi}:generateContent";
 
     private const string LocalConfigFileName = "appsettings.Local.json";
     private const string ApiKeyEnvVarName = "GEMINI_API_KEY";
@@ -215,6 +227,7 @@ public class GeminiYapayZekaServisi : IYapayZekaServisi
             {
                 new
                 {
+                    role = "user",
                     parts = new[]
                     {
                         new { text = prompt }
@@ -228,45 +241,57 @@ public class GeminiYapayZekaServisi : IYapayZekaServisi
         };
 
         var jsonPayload = JsonSerializer.Serialize(payload);
-        using var request = new HttpRequestMessage(HttpMethod.Post, GeminiEndpointUrl)
-        {
-            Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json")
-        };
+        YapayZekaServisException? sonHata = null;
 
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        request.Headers.Add("x-goog-api-key", apiKey);
-
-        HttpResponseMessage response;
-        try
+        foreach (var model in DesteklenenModeller)
         {
-            response = await _httpClient.SendAsync(request, cancellationToken);
-        }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new YapayZekaServisException(
-                "Gemini API isteği zaman aşımına uğradı. İnternet bağlantınızı kontrol edip tekrar deneyin.", ex);
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new YapayZekaServisException(
-                $"Gemini API sunucusuna bağlanılamadı: {ex.Message}", ex);
-        }
-
-        using (response)
-        {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
-
-            if (!response.IsSuccessStatusCode)
+            var endpointUrl = ModelEndpointOlustur(model);
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpointUrl)
             {
-                var statusCode = (int)response.StatusCode;
-                var hataMesaji = HataMesajiniAyikla(body) ?? response.ReasonPhrase ?? "Bilinmeyen API hatası";
+                Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json")
+            };
+
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            request.Headers.Add("x-goog-api-key", apiKey);
+
+            HttpResponseMessage response;
+            try
+            {
+                response = await _httpClient.SendAsync(request, cancellationToken);
+            }
+            catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
                 throw new YapayZekaServisException(
-                    $"Gemini API hatası (HTTP {statusCode}): {hataMesaji}",
-                    statusCode);
+                    "Gemini API isteği zaman aşımına uğradı. İnternet bağlantınızı kontrol edip tekrar deneyin.", ex);
+            }
+            catch (HttpRequestException ex)
+            {
+                throw new YapayZekaServisException(
+                    $"Gemini API sunucusuna bağlanılamadı: {ex.Message}", ex);
             }
 
-            return YanitMetniniAyikla(body);
+            using (response)
+            {
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+                if (response.IsSuccessStatusCode)
+                    return YanitMetniniAyikla(body);
+
+                var statusCode = (int)response.StatusCode;
+                var hataMesaji = HataMesajiniAyikla(body) ?? response.ReasonPhrase ?? "Bilinmeyen API hatası";
+                sonHata = new YapayZekaServisException(
+                    $"Gemini API hatası (HTTP {statusCode}, model: {model}): {hataMesaji}",
+                    statusCode);
+
+                // Model bulunamadı (404), kota/hız sınırı (429) veya geçici servis hatası (503) durumunda yedek modele geç
+                if (statusCode is 404 or 429 or 503)
+                    continue;
+
+                throw sonHata;
+            }
         }
+
+        throw sonHata ?? new YapayZekaServisException("Uygun Gemini modeli bulunamadı.");
     }
 
     private static string? LocalConfigdenAnahtarOku()

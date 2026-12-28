@@ -540,7 +540,7 @@ public class UrunlerControl : XtraUserControl, IVeriYenilenebilir
         {
             Cursor = Cursors.WaitCursor;
             _btnAiAnaliz.Enabled = false;
-            _memoAiSonuc.Text = "Gemini 2.5 Flash analiz üretiyor, lütfen bekleyin...";
+            _memoAiSonuc.Text = "Gemini 3.5 Flash Lite analiz üretiyor, lütfen bekleyin...";
 
             await using var kapsam = UygulamaServisKonteyneri.KapsamOlustur();
             var kirilim = _sonKirilim ?? await kapsam.KarServisi.HesaplaAsync(urun);

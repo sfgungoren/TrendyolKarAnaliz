@@ -93,8 +93,9 @@ public class MainForm : XtraForm
         // Aktif Mod Rozeti (🟢 CANLI TRENDYOL API / 🟠 DEMO MODU) — 1366px'te dahi kırpılmaz
         _pnlModRozeti = new PanelControl
         {
-            Width = 178,
+            Width = 208,
             Height = 34,
+            Padding = new Padding(6, 0, 6, 0),
             Margin = new Padding(0, 0, 6, 0),
             BorderStyle = BorderStyles.Simple,
             Appearance =

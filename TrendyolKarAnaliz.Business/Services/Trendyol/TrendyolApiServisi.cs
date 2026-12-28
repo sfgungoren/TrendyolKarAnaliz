@@ -400,11 +400,20 @@ public class TrendyolApiServisi : ITrendyolApiServisi
                         statusCode);
                 }
 
+                if (response.StatusCode == HttpStatusCode.UpgradeRequired)
+                {
+                    var tamDetay = string.IsNullOrWhiteSpace(body) ? "Yanıt gövdesi boş." : body.Trim();
+                    progress?.Report($"[HTTP 426] Trendyol yanıt gövdesi: {tamDetay}");
+                    throw new TrendyolApiException(
+                        $"Trendyol bu ürün endpoint sürümünü güncellediği için HTTP 426 döndü; kayıtlı yerel ürünler korundu. Detay: {tamDetay}",
+                        statusCode);
+                }
+
                 if (!response.IsSuccessStatusCode)
                 {
-                    var kisaGovde = body.Length > 220 ? body[..220] : body;
+                    var tamGovde = string.IsNullOrWhiteSpace(body) ? (response.ReasonPhrase ?? "Bilinmeyen hata") : body.Trim();
                     throw new TrendyolApiException(
-                        $"Trendyol API isteği başarısız oldu (HTTP {statusCode}): {kisaGovde}",
+                        $"Trendyol API isteği başarısız oldu (HTTP {statusCode}): {tamGovde}",
                         statusCode);
                 }
 
