@@ -38,6 +38,8 @@ public interface ITrendyolEntegrasyonServisi
         string xmlUrl,
         CancellationToken cancellationToken = default);
 
+    Task<string> MevcutUrunlereMagazaVerisiUretAsync(CancellationToken cancellationToken = default);
+
     Task DemoVerilerineSifirlaAsync(CancellationToken cancellationToken = default);
 }
 
@@ -56,19 +58,25 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
     private readonly IKarHesaplamaServisi _karServisi;
     private readonly ISetServisi _setServisi;
     private readonly HttpClient _xmlHttpClient;
+    private readonly Func<YerelYapilandirmaDto> _yapilandirmaOkuyucu;
+    private readonly Action<bool> _canliModKaydedici;
 
     public TrendyolEntegrasyonServisi(
         AppDbContext context,
         ITrendyolApiServisi apiServisi,
         IKarHesaplamaServisi karServisi,
         ISetServisi setServisi,
-        HttpClient? xmlHttpClient = null)
+        HttpClient? xmlHttpClient = null,
+        Func<YerelYapilandirmaDto>? yapilandirmaOkuyucu = null,
+        Action<bool>? canliModKaydedici = null)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _apiServisi = apiServisi ?? throw new ArgumentNullException(nameof(apiServisi));
         _karServisi = karServisi ?? throw new ArgumentNullException(nameof(karServisi));
         _setServisi = setServisi ?? throw new ArgumentNullException(nameof(setServisi));
         _xmlHttpClient = xmlHttpClient ?? SharedXmlHttpClient;
+        _yapilandirmaOkuyucu = yapilandirmaOkuyucu ?? YerelYapilandirmaServisi.Yukle;
+        _canliModKaydedici = canliModKaydedici ?? (canli => YerelYapilandirmaServisi.Guncelle(c => c.CanliApiModu = canli));
     }
 
     public Task<(bool Basarili, string Mesaj)> BaglantiTestEtAsync(
@@ -86,7 +94,7 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
         IProgress<(int Yuzde, string Mesaj)>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        var cfg = YerelYapilandirmaServisi.Yukle();
+        var cfg = _yapilandirmaOkuyucu();
         if (!YerelYapilandirmaServisi.TrendyolKimlikBilgileriTamMi(cfg))
         {
             throw new TrendyolApiException(
@@ -319,7 +327,7 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
             }
         }
 
-        YerelYapilandirmaServisi.Guncelle(c => c.CanliApiModu = true);
+        _canliModKaydedici(true);
 
         sonuc.Mesajlar.Add(
             $"Canlı Trendyol senkronizasyonu tamamlandı (demo veriler temizlendi): " +
@@ -560,12 +568,285 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
     }
 
     /// <summary>
+    /// Veritabanındaki mevcut gerçek Trendyol ürünlerine yeni/yabancı ürün eklemeden veya silmeden:
+    /// stoğu 0 olanları gerçekçi aktif stok değerlerine (biri düşük stok 4) günceller,
+    /// yalnızca bu ürünler üzerinden son 45 güne yayılmış 25 tutarlı sipariş/hakediş,
+    /// 4 aktif ürün seti ve 5 farklı tipte kampanya (biri tarih çakışmalı) üretir.
+    /// CanliApiModu durumunu aynen korur.
+    /// </summary>
+    public async Task<string> MevcutUrunlereMagazaVerisiUretAsync(CancellationToken cancellationToken = default)
+    {
+        var urunler = await _context.Urunler
+            .OrderBy(u => u.Id)
+            .ToListAsync(cancellationToken);
+
+        if (urunler.Count < 2)
+            throw new InvalidOperationException("Sipariş ve set verisi üretmek için veritabanında en az 2 kayıtlı ürün bulunmalıdır.");
+
+        var ayar = await _karServisi.AktifSaticiAyarlariniGetirAsync(cancellationToken);
+
+        // 1. Mevcut ürünlerin stoklarını aktif mağaza durumuna getir (hiçbir ürün eklenmez/silinmez)
+        int[] aktifStoklar = [14, 22, 30, 18, 4, 25, 16, 28];
+        var stokGuncellenen = 0;
+        for (var i = 0; i < urunler.Count; i++)
+        {
+            var u = urunler[i];
+            if (u.StokAdedi <= 0)
+            {
+                // Son ürüne (veya 5. ürüne) düşük stok bildirimi çalışsın diye 4 ata
+                u.StokAdedi = (i == Math.Min(urunler.Count - 1, 4))
+                    ? 4
+                    : aktifStoklar[i % aktifStoklar.Length];
+                u.AktifMi = true;
+                stokGuncellenen++;
+            }
+        }
+        // En az bir ürünün düşük stoklu (<= 5) olmasını sağla
+        if (!urunler.Any(u => u.StokAdedi is > 0 and <= 5))
+        {
+            urunler[^1].StokAdedi = 4;
+            stokGuncellenen++;
+        }
+
+        // 2. Yalnızca eski sipariş, set ve kampanyaları temizle (Urunler ve tarife tabloları KORUNUR)
+        _context.KampanyaKayitlari.RemoveRange(await _context.KampanyaKayitlari.ToListAsync(cancellationToken));
+        _context.SetUrunleri.RemoveRange(await _context.SetUrunleri.ToListAsync(cancellationToken));
+        _context.UrunSetleri.RemoveRange(await _context.UrunSetleri.ToListAsync(cancellationToken));
+        _context.SiparisHakedisleri.RemoveRange(await _context.SiparisHakedisleri.ToListAsync(cancellationToken));
+        await _context.SaveChangesAsync(cancellationToken);
+
+        // 3. Yalnızca mevcut gerçek ürünler üzerinden son 45 güne yayılmış 25 adet tutarlı sipariş & hakediş
+        var bugun = DateTime.Today;
+        var kargoFirmalari = new[] { "TEX", "Aras", "Yurtiçi (YK)", "Sürat", "Kolay Gelsin", "PTT" };
+
+        var senaryolar = new (int GunOnce, SiparisDurumu Durum, bool Zamaninda, int KargoIdx, bool Mutabik, decimal Sapma)[]
+        {
+            // 12 adet TeslimEdildi + Mutabık (gerçekçi ufak mutabakat sapmalarıyla)
+            (44, SiparisDurumu.TeslimEdildi, true,  0, true,  0.00m),
+            (42, SiparisDurumu.TeslimEdildi, true,  1, true, -2.10m),
+            (40, SiparisDurumu.TeslimEdildi, true,  2, true,  0.00m),
+            (39, SiparisDurumu.TeslimEdildi, true,  0, true,  0.85m),
+            (37, SiparisDurumu.TeslimEdildi, false, 3, true, -3.40m),
+            (36, SiparisDurumu.TeslimEdildi, true,  4, true,  0.00m),
+            (35, SiparisDurumu.TeslimEdildi, true,  0, true, -1.25m),
+            (33, SiparisDurumu.TeslimEdildi, true,  1, true,  0.00m),
+            (32, SiparisDurumu.TeslimEdildi, true,  5, true,  0.60m),
+            (31, SiparisDurumu.TeslimEdildi, true,  0, true,  0.00m),
+            (30, SiparisDurumu.TeslimEdildi, false, 2, true, -2.80m),
+            (29, SiparisDurumu.TeslimEdildi, true,  4, true,  0.00m),
+
+            // 6 adet TeslimEdildi + Vadesi Geçmiş (MutabikMi = false)
+            (38, SiparisDurumu.TeslimEdildi, true,  0, false, 0.00m),
+            (36, SiparisDurumu.TeslimEdildi, false, 1, false, 0.00m),
+            (34, SiparisDurumu.TeslimEdildi, true,  2, false, 0.00m),
+            (33, SiparisDurumu.TeslimEdildi, true,  3, false, 0.00m),
+            (31, SiparisDurumu.TeslimEdildi, false, 0, false, 0.00m),
+            (30, SiparisDurumu.TeslimEdildi, true,  4, false, 0.00m),
+
+            // 5 adet Vadesi Bekleyen (TeslimEdildi / Kargoda / Hazirlaniyor)
+            (18, SiparisDurumu.TeslimEdildi, true,  0, false, 0.00m),
+            (13, SiparisDurumu.TeslimEdildi, true,  1, false, 0.00m),
+            (8,  SiparisDurumu.TeslimEdildi, true,  2, false, 0.00m),
+            (3,  SiparisDurumu.Kargoda,      true,  0, false, 0.00m),
+            (1,  SiparisDurumu.Hazirlaniyor, true,  4, false, 0.00m),
+
+            // 2 adet İade Edildi
+            (21, SiparisDurumu.IadeEdildi,   true,  0, false, 0.00m),
+            (14, SiparisDurumu.IadeEdildi,   false, 3, false, 0.00m)
+        };
+
+        var olusturulanSiparisler = new List<SiparisHakedis>(senaryolar.Length);
+        for (var i = 0; i < senaryolar.Length; i++)
+        {
+            var s = senaryolar[i];
+            var urun = urunler[i % urunler.Count];
+            var siparisTarihi = bugun.AddDays(-s.GunOnce).AddHours(9 + (i % 10));
+            var kargoFirmasi = kargoFirmalari[s.KargoIdx % kargoFirmalari.Length];
+
+            // Her siparişin kârı ve beklenen hakedişi KarHesaplamaServisi ile birebir tutarlı hesaplanır
+            var kirilim = await _karServisi.HesaplaAsync(
+                urun,
+                satisFiyati: urun.SatisFiyati,
+                zamanindaTeslimMi: s.Zamaninda,
+                kargoFirmasi: kargoFirmasi,
+                desi: urun.Desi,
+                cancellationToken: cancellationToken);
+
+            var (_, vadeGunu) = await _karServisi.KomisyonOraniBulAsync(urun, ayar, cancellationToken);
+            var beklenenOdemeTarihi = siparisTarihi.Date.AddDays(vadeGunu);
+
+            decimal beklenenHakedis;
+            decimal tahminiNetKar;
+            if (s.Durum == SiparisDurumu.IadeEdildi)
+            {
+                beklenenHakedis = -kirilim.KargoToplam;
+                tahminiNetKar = -Math.Round(kirilim.KargoToplam * 1.5m, 2, MidpointRounding.AwayFromZero);
+            }
+            else
+            {
+                beklenenHakedis = Math.Round(
+                    urun.SatisFiyati - kirilim.KomisyonTutari - kirilim.KargoToplam - kirilim.PlatformUcreti,
+                    2,
+                    MidpointRounding.AwayFromZero);
+                tahminiNetKar = kirilim.NetKar;
+            }
+
+            olusturulanSiparisler.Add(new SiparisHakedis
+            {
+                TrendyolSiparisNo = $"TY-{siparisTarihi:yyyyMMdd}-{2001 + i}",
+                UrunId = urun.Id,
+                SatisFiyati = urun.SatisFiyati,
+                SiparisTarihi = siparisTarihi,
+                Durum = s.Durum,
+                ZamanindaTeslimMi = s.Zamaninda,
+                KargoFirmasi = kargoFirmasi,
+                Desi = urun.Desi,
+                TahminiNetKar = tahminiNetKar,
+                BeklenenOdemeTarihi = beklenenOdemeTarihi,
+                BeklenenHakedisTutari = beklenenHakedis,
+                GerceklesenHakedisTutari = s.Mutabik ? Math.Round(beklenenHakedis + s.Sapma, 2) : null,
+                OdemeTarihi = s.Mutabik ? beklenenOdemeTarihi.AddDays(i % 2) : null,
+                MutabikMi = s.Mutabik
+            });
+        }
+
+        await _context.SiparisHakedisleri.AddRangeAsync(olusturulanSiparisler, cancellationToken);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        // 4. Yalnızca mevcut gerçek ürünleri birleştiren 4 adet aktif Ürün Seti
+        var tarifeler = await _context.KomisyonTarifeleri
+            .AsNoTracking()
+            .Where(t => t.AktifMi)
+            .OrderBy(t => t.Id)
+            .ToListAsync(cancellationToken);
+        var varsayilanTarifeId = tarifeler.First().Id;
+
+        var setKombinasyonlari = new List<(string Ad, string Etiket, int[] Indeksler, decimal IndirimCarpani)>();
+        var n = urunler.Count;
+        setKombinasyonlari.Add(("Tek Kargo Avantajlı İkili Paket #1", "Tek Kargo Avantajı", [0, 1 % n], 0.95m));
+        if (n >= 3)
+            setKombinasyonlari.Add(("Tek Kargo Avantajlı İkili Paket #2", "Çapraz Satış", [1, 2], 0.95m));
+        if (n >= 4)
+            setKombinasyonlari.Add(("Sepet Büyütme Kombin Paketi #3", "Sepet Büyütme", [0, 2, 3], 0.93m));
+        if (n >= 5)
+            setKombinasyonlari.Add(("Özel Seçki İkili Fırsat Seti #4", "Özel Seçki", [3, 4], 0.95m));
+        else if (n >= 3)
+            setKombinasyonlari.Add(("Özel Seçki İkili Fırsat Seti #4", "Özel Seçki", [0, n - 1], 0.95m));
+        else
+            setKombinasyonlari.Add(("Avantajlı Çoklu Paket #2", "Çoklu Alım", [0, 1], 0.92m));
+
+        var olusturulanSetler = new List<UrunSeti>();
+        foreach (var (ad, etiket, indeksler, carpan) in setKombinasyonlari)
+        {
+            var benzersizIdler = indeksler.Select(idx => urunler[idx % n]).DistinctBy(u => u.Id).ToList();
+            if (benzersizIdler.Count < 2)
+                continue;
+
+            var ilkUrun = benzersizIdler[0];
+            var eslesenTarife = tarifeler.FirstOrDefault(t =>
+                string.Equals(t.Kategori, ilkUrun.Kategori, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(t.UrunGrubu) && t.UrunGrubu.Contains(ilkUrun.Kategori, StringComparison.OrdinalIgnoreCase)));
+
+            var setFiyati = Math.Round(benzersizIdler.Sum(u => u.SatisFiyati) * carpan, 2, MidpointRounding.AwayFromZero);
+            var yeniSet = await _setServisi.SetOlusturAsync(
+                new UrunSeti
+                {
+                    SetAdi = ad,
+                    KategoriEtiketi = etiket,
+                    KomisyonTarifesiId = eslesenTarife?.Id ?? varsayilanTarifeId,
+                    SatisFiyati = setFiyati
+                },
+                benzersizIdler.Select(u => (u.Id, 1)),
+                cancellationToken);
+
+            olusturulanSetler.Add(yeniSet);
+        }
+
+        // 5. 5 Farklı Tipte Kayıtlı Kampanya (OrtakFinansman + KomisyonIndirimli aynı üründe tarih çakışmalı!)
+        var kampanyaServisi = new Campaigns.KampanyaServisi(_context, _karServisi, _setServisi);
+        var anaUrun = urunler[0];
+        var ikinciUrun = urunler[1 % n];
+        var ucuncuUrun = urunler[2 % n];
+        var ilkSet = olusturulanSetler.FirstOrDefault();
+
+        var kampanyaTaslaklari = new List<KampanyaKaydi>
+        {
+            new()
+            {
+                KampanyaAdi = "Ortak Finansman Sezon İndirimi (%18)",
+                KampanyaTipi = KampanyaTipi.OrtakFinansman,
+                BaslangicTarihi = bugun,
+                BitisTarihi = bugun.AddDays(10),
+                IndirimOrani = 18m,
+                TrendyolKatkiOrani = 50m,
+                UrunId = anaUrun.Id,
+                Notlar = "Trendyol %50 ortak finansman katkılı kampanya."
+            },
+            new()
+            {
+                KampanyaAdi = "Komisyon İndirimli Fırsat (%10 — Tarih Çakışmalı)",
+                KampanyaTipi = KampanyaTipi.KomisyonIndirimli,
+                BaslangicTarihi = bugun.AddDays(4),
+                BitisTarihi = bugun.AddDays(12),
+                IndirimOrani = 10m,
+                KampanyaKomisyonOrani = 12m,
+                UrunId = anaUrun.Id,
+                Notlar = "Ortak Finansman kampanyası ile tarih çakışması testi için örnek kayıt."
+            },
+            new()
+            {
+                KampanyaAdi = "Takip Et Kazan Mağaza Kuponu (%10)",
+                KampanyaTipi = KampanyaTipi.Kupon,
+                BaslangicTarihi = bugun.AddDays(2),
+                BitisTarihi = bugun.AddDays(15),
+                IndirimOrani = 10m,
+                KuponSaticiPayiOrani = 100m,
+                UrunId = ikinciUrun.Id,
+                Notlar = "Komisyon orijinal fiyattan hesaplanır, kupon bedeli satıcıdan düşülür."
+            },
+            new()
+            {
+                KampanyaAdi = "Gece Flaş Trafik İndirimi (%38)",
+                KampanyaTipi = KampanyaTipi.FlasIndirim,
+                BaslangicTarihi = bugun.AddDays(1),
+                BitisTarihi = bugun.AddDays(2),
+                IndirimOrani = 38m,
+                UrunId = ucuncuUrun.Id,
+                Notlar = "Trafik çekme amaçlı bilinçli zarar (loss-leader) simülasyonu."
+            }
+        };
+
+        if (ilkSet is not null)
+        {
+            kampanyaTaslaklari.Add(new KampanyaKaydi
+            {
+                KampanyaAdi = "Set Sepet Büyütme Fırsatı (%8)",
+                KampanyaTipi = KampanyaTipi.SepetBuyutme,
+                BaslangicTarihi = bugun,
+                BitisTarihi = bugun.AddDays(14),
+                IndirimOrani = 8m,
+                UrunSetiId = ilkSet.Id,
+                Notlar = "Tek kargo avantajlı ürün seti üzerinden sepet büyütme kampanyası."
+            });
+        }
+
+        foreach (var k in kampanyaTaslaklari)
+            await kampanyaServisi.EkleAsync(k, otomatikSimuleEt: true, cancellationToken);
+
+        return $"Yalnızca mevcut {urunler.Count} gerçek ürününüz kullanılarak mağaza verileri oluşturuldu:\n" +
+               $"• {stokGuncellenen} ürünün stoğu aktif satış durumuna güncellendi (hiçbir ürün eklenmedi/silinmedi)\n" +
+               $"• {olusturulanSiparisler.Count} gerçekçi sipariş & hakediş kaydı (son 45 gün)\n" +
+               $"• {olusturulanSetler.Count} aktif tek-kargo ürün seti\n" +
+               $"• {kampanyaTaslaklari.Count} farklı tipte kampanya (tarih çakışmalı örnek dahil)";
+    }
+
+    /// <summary>
     /// Canlı API verilerini temizleyip sunum/test için 15 örnek ürün ve 25 örnek sipariş/hakediş demo verisine döner.
     /// </summary>
     public async Task DemoVerilerineSifirlaAsync(CancellationToken cancellationToken = default)
     {
         // Önce CanliApiModu=false yapılır ki DataSeeder örnek ürün ve siparişleri yeniden yüklesin
-        YerelYapilandirmaServisi.Guncelle(c => c.CanliApiModu = false);
+        _canliModKaydedici(false);
 
         _context.KampanyaKayitlari.RemoveRange(await _context.KampanyaKayitlari.ToListAsync(cancellationToken));
         _context.SetUrunleri.RemoveRange(await _context.SetUrunleri.ToListAsync(cancellationToken));

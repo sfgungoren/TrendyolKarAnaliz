@@ -1,4 +1,6 @@
+using DevExpress.Utils;
 using DevExpress.XtraEditors;
+using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
 using DevExpress.XtraGrid.Views.Grid;
 using DevExpress.XtraTab;
@@ -31,48 +33,85 @@ public class TarifeEditoruControl : XtraUserControl, IVeriYenilenebilir
     {
         Padding = new Padding(6);
 
-        // Üst Aksiyon Çubuğu
-        var ustBar = new FlowLayoutPanel
+        // Üst Aksiyon Çubuğu (Koyu temaya uyumlu, kesilmez genişlikte)
+        var ustBarPanel = new PanelControl
         {
             Dock = DockStyle.Top,
-            Height = 46,
-            Padding = new Padding(4, 6, 4, 4),
-            WrapContents = false
+            Height = 52,
+            BorderStyle = BorderStyles.NoBorder,
+            Padding = new Padding(6, 8, 6, 8),
+            Appearance =
+            {
+                BackColor = UiYardimcisi.RenkKartZemin,
+                Options = { UseBackColor = true }
+            }
         };
 
-        var btnKaydet = new SimpleButton { Text = "Değişiklikleri Veritabanına Kaydet", Width = 250, Height = 32 };
+        var ustBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Color.Transparent,
+            WrapContents = false,
+            Margin = new Padding(0),
+            Padding = new Padding(0)
+        };
+
+        var btnKaydet = new SimpleButton
+        {
+            Text = "Değişiklikleri Veritabanına Kaydet",
+            Width = 295,
+            Height = 34,
+            Margin = new Padding(0, 0, 8, 0)
+        };
         btnKaydet.Appearance.BackColor = UiYardimcisi.RenkTrendyolTuruncu;
         btnKaydet.Appearance.ForeColor = Color.White;
         btnKaydet.Appearance.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+        btnKaydet.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         btnKaydet.Appearance.Options.UseBackColor = true;
         btnKaydet.Appearance.Options.UseForeColor = true;
         btnKaydet.Appearance.Options.UseFont = true;
+        btnKaydet.Appearance.Options.UseTextOptions = true;
         btnKaydet.Click += async (_, _) => await DegisiklikleriKaydetAsync();
 
-        var btnYenile = new SimpleButton { Text = "Tarifeleri Yenile", Width = 135, Height = 32 };
+        var btnYenile = new SimpleButton
+        {
+            Text = "Tarifeleri Yenile",
+            Width = 140,
+            Height = 34,
+            Margin = new Padding(0, 0, 12, 0)
+        };
         btnYenile.Click += async (_, _) => await VerileriYenileAsync();
 
         var lblIpucu = new LabelControl
         {
-            Text = "İpucu: Tablo hücrelerine çift tıklayarak oran/fiyat güncelleyebilir ve yukarıdaki butonla SQLite veritabanına kaydedebilirsiniz.",
-            Padding = new Padding(12, 8, 0, 0),
-            Appearance = { ForeColor = UiYardimcisi.RenkMetinIkincil, Options = { UseForeColor = true } }
+            Text = "İpucu: Oran veya fiyat hücrelerine çift tıklayarak düzenleyebilir ve yukarıdaki butonla SQLite veritabanına kaydedebilirsiniz.",
+            Padding = new Padding(4, 9, 0, 0),
+            Appearance =
+            {
+                ForeColor = UiYardimcisi.RenkMetinIkincil,
+                TextOptions = { HotkeyPrefix = HKeyPrefix.None },
+                Options = { UseForeColor = true, UseTextOptions = true }
+            }
         };
 
         ustBar.Controls.AddRange([btnKaydet, btnYenile, lblIpucu]);
+        ustBarPanel.Controls.Add(ustBar);
 
-        // 3 Düzenlenebilir GridView
+        // 3 Düzenlenebilir GridView (ColumnAutoWidth = false ile tüm sütunlar net okunur)
         _viewKomisyon = new GridView(_gridKomisyon);
         _gridKomisyon.MainView = _viewKomisyon;
         UiYardimcisi.GridViewTemelAyarla(_viewKomisyon, findPanel: true, showGroupPanel: true, duzenlenebilir: true);
+        _viewKomisyon.OptionsView.ColumnAutoWidth = false;
 
         _viewKargo = new GridView(_gridKargo);
         _gridKargo.MainView = _viewKargo;
         UiYardimcisi.GridViewTemelAyarla(_viewKargo, findPanel: true, showGroupPanel: true, duzenlenebilir: true);
+        _viewKargo.OptionsView.ColumnAutoWidth = false;
 
         _viewBarem = new GridView(_gridBarem);
         _gridBarem.MainView = _viewBarem;
         UiYardimcisi.GridViewTemelAyarla(_viewBarem, findPanel: true, showGroupPanel: false, duzenlenebilir: true);
+        _viewBarem.OptionsView.ColumnAutoWidth = false;
 
         // 3 Sekme
         var tabKomisyon = new XtraTabPage { Text = "Komisyon Tarifeleri (464 Kategori)" };
@@ -87,7 +126,8 @@ public class TarifeEditoruControl : XtraUserControl, IVeriYenilenebilir
         _tabControl.TabPages.AddRange([tabKomisyon, tabKargo, tabBarem]);
 
         Controls.Add(_tabControl);
-        Controls.Add(ustBar);
+        Controls.Add(new Panel { Dock = DockStyle.Top, Height = 6 });
+        Controls.Add(ustBarPanel);
     }
 
     public async Task VerileriYenileAsync()
@@ -111,25 +151,45 @@ public class TarifeEditoruControl : XtraUserControl, IVeriYenilenebilir
         _gridKomisyon.DataSource = _komisyonlar;
         _viewKomisyon.PopulateColumns();
 
-        foreach (var gizli in new[] { nameof(KomisyonTarifesi.Id), nameof(KomisyonTarifesi.OlusturmaTarihi), nameof(KomisyonTarifesi.GuncellemeTarihi), nameof(KomisyonTarifesi.AktifMi), nameof(KomisyonTarifesi.UrunSetleri) })
+        foreach (var gizli in new[]
+        {
+            nameof(KomisyonTarifesi.Id),
+            nameof(KomisyonTarifesi.OlusturmaTarihi),
+            nameof(KomisyonTarifesi.GuncellemeTarihi),
+            nameof(KomisyonTarifesi.AktifMi),
+            nameof(KomisyonTarifesi.UrunSetleri)
+        })
         {
             if (_viewKomisyon.Columns[gizli] is { } c) c.Visible = false;
         }
 
-        SaltOkunurYap(_viewKomisyon, nameof(KomisyonTarifesi.Kategori), "Kategori");
-        SaltOkunurYap(_viewKomisyon, nameof(KomisyonTarifesi.AltKategori), "Alt Kategori");
-        SaltOkunurYap(_viewKomisyon, nameof(KomisyonTarifesi.UrunGrubu), "Ürün Grubu");
-        SaltOkunurYap(_viewKomisyon, nameof(KomisyonTarifesi.MarkaAdi), "Marka Listesi");
+        SutunDuzenle(_viewKomisyon, nameof(KomisyonTarifesi.Kategori), "Kategori", 155, saltOkunur: true);
+        SutunDuzenle(_viewKomisyon, nameof(KomisyonTarifesi.AltKategori), "Alt Kategori", 165, saltOkunur: true);
+        SutunDuzenle(_viewKomisyon, nameof(KomisyonTarifesi.UrunGrubu), "Ürün Grubu", 240, maxWidth: 260, saltOkunur: true);
+        SutunDuzenle(_viewKomisyon, nameof(KomisyonTarifesi.OdemeVadeGunu), "Vade (Gün)", 95);
 
-        if (_viewKomisyon.Columns[nameof(KomisyonTarifesi.OdemeVadeGunu)] is { } vade) vade.Caption = "Vade (Gün)";
-        UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.BazKomisyonOrani), "Baz %");
-        UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.Seviye5Orani), "Sev.5 %");
-        UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.Seviye4Orani), "Sev.4 %");
-        UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.Seviye3Orani), "Sev.3 %");
-        UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.KadinGirisimciOrani), "Kadın Gir. %");
-        UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.LokasyonBazliOrani), "Lokasyon %");
-        UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.MarkaKomisyonOrani), "Marka %");
-        _viewKomisyon.BestFitColumns();
+        UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.BazKomisyonOrani), "Baz Komisyon (%)");
+        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.BazKomisyonOrani), 130);
+
+        UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.Seviye5Orani), "Seviye 5 (%)");
+        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.Seviye5Orani), 100);
+
+        UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.Seviye4Orani), "Seviye 4 (%)");
+        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.Seviye4Orani), 100);
+
+        UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.Seviye3Orani), "Seviye 3 (%)");
+        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.Seviye3Orani), 100);
+
+        UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.KadinGirisimciOrani), "Kadın Girişimci (%)");
+        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.KadinGirisimciOrani), 135);
+
+        UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.LokasyonBazliOrani), "Lokasyon Bazlı (%)");
+        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.LokasyonBazliOrani), 130);
+
+        SutunDuzenle(_viewKomisyon, nameof(KomisyonTarifesi.MarkaAdi), "Marka Listesi", 240, maxWidth: 260, saltOkunur: true);
+
+        UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.MarkaKomisyonOrani), "Marka Komisyon (%)");
+        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.MarkaKomisyonOrani), 140);
     }
 
     private void KargoGridAyarla()
@@ -137,15 +197,21 @@ public class TarifeEditoruControl : XtraUserControl, IVeriYenilenebilir
         _gridKargo.DataSource = _kargolar;
         _viewKargo.PopulateColumns();
 
-        foreach (var gizli in new[] { nameof(KargoTarifesi.Id), nameof(KargoTarifesi.OlusturmaTarihi), nameof(KargoTarifesi.GuncellemeTarihi), nameof(KargoTarifesi.AktifMi) })
+        foreach (var gizli in new[]
+        {
+            nameof(KargoTarifesi.Id),
+            nameof(KargoTarifesi.OlusturmaTarihi),
+            nameof(KargoTarifesi.GuncellemeTarihi),
+            nameof(KargoTarifesi.AktifMi)
+        })
         {
             if (_viewKargo.Columns[gizli] is { } c) c.Visible = false;
         }
 
-        SaltOkunurYap(_viewKargo, nameof(KargoTarifesi.KargoFirmasi), "Kargo Firması");
-        SaltOkunurYap(_viewKargo, nameof(KargoTarifesi.Desi), "Desi / Kg");
-        UiYardimcisi.ParaSutunuFormatla(_viewKargo, nameof(KargoTarifesi.KdvHaricFiyat), "KDV Hariç Fiyat (₺)");
-        _viewKargo.BestFitColumns();
+        SutunDuzenle(_viewKargo, nameof(KargoTarifesi.KargoFirmasi), "Kargo Firması", 200, saltOkunur: true);
+        SutunDuzenle(_viewKargo, nameof(KargoTarifesi.Desi), "Desi / Kg", 120, saltOkunur: true);
+        UiYardimcisi.ParaSutunuFormatla(_viewKargo, nameof(KargoTarifesi.KdvHaricFiyat), "KDV Hariç Kargo Ücreti (₺)");
+        SutunGenislik(_viewKargo, nameof(KargoTarifesi.KdvHaricFiyat), 200);
     }
 
     private void BaremGridAyarla()
@@ -153,16 +219,22 @@ public class TarifeEditoruControl : XtraUserControl, IVeriYenilenebilir
         _gridBarem.DataSource = _baremler;
         _viewBarem.PopulateColumns();
 
-        foreach (var gizli in new[] { nameof(KargoBaremTarifesi.Id), nameof(KargoBaremTarifesi.OlusturmaTarihi), nameof(KargoBaremTarifesi.GuncellemeTarihi), nameof(KargoBaremTarifesi.AktifMi) })
+        foreach (var gizli in new[]
+        {
+            nameof(KargoBaremTarifesi.Id),
+            nameof(KargoBaremTarifesi.OlusturmaTarihi),
+            nameof(KargoBaremTarifesi.GuncellemeTarihi),
+            nameof(KargoBaremTarifesi.AktifMi)
+        })
         {
             if (_viewBarem.Columns[gizli] is { } c) c.Visible = false;
         }
 
-        SaltOkunurYap(_viewBarem, nameof(KargoBaremTarifesi.KargoFirmasi), "Kargo Firması");
-        SaltOkunurYap(_viewBarem, nameof(KargoBaremTarifesi.TutarAraligi), "Tutar Aralığı (₺)");
-        SaltOkunurYap(_viewBarem, nameof(KargoBaremTarifesi.TeslimatPerformansi), "Teslimat Performansı");
-        UiYardimcisi.ParaSutunuFormatla(_viewBarem, nameof(KargoBaremTarifesi.KdvHaricFiyat), "KDV Hariç Fiyat (₺)");
-        _viewBarem.BestFitColumns();
+        SutunDuzenle(_viewBarem, nameof(KargoBaremTarifesi.KargoFirmasi), "Kargo Firması", 200, saltOkunur: true);
+        SutunDuzenle(_viewBarem, nameof(KargoBaremTarifesi.TutarAraligi), "Sepet Tutar Aralığı (₺)", 180, saltOkunur: true);
+        SutunDuzenle(_viewBarem, nameof(KargoBaremTarifesi.TeslimatPerformansi), "Teslimat Performansı", 180, saltOkunur: true);
+        UiYardimcisi.ParaSutunuFormatla(_viewBarem, nameof(KargoBaremTarifesi.KdvHaricFiyat), "KDV Hariç Barem Ücreti (₺)");
+        SutunGenislik(_viewBarem, nameof(KargoBaremTarifesi.KdvHaricFiyat), 210);
     }
 
     private async Task DegisiklikleriKaydetAsync()
@@ -204,12 +276,33 @@ public class TarifeEditoruControl : XtraUserControl, IVeriYenilenebilir
         }
     }
 
-    private static void SaltOkunurYap(GridView view, string fieldName, string caption)
+    private static void SutunDuzenle(
+        GridView view,
+        string fieldName,
+        string caption,
+        int width,
+        int? maxWidth = null,
+        bool saltOkunur = false)
     {
         var col = view.Columns[fieldName];
         if (col is null) return;
         col.Caption = caption;
-        col.OptionsColumn.AllowEdit = false;
-        col.OptionsColumn.ReadOnly = true;
+        col.Width = width;
+        col.MinWidth = Math.Min(width, 90);
+        if (maxWidth.HasValue)
+            col.MaxWidth = maxWidth.Value;
+        if (saltOkunur)
+        {
+            col.OptionsColumn.AllowEdit = false;
+            col.OptionsColumn.ReadOnly = true;
+        }
+    }
+
+    private static void SutunGenislik(GridView view, string fieldName, int width)
+    {
+        var col = view.Columns[fieldName];
+        if (col is null) return;
+        col.Width = width;
+        col.MinWidth = Math.Min(width, 85);
     }
 }

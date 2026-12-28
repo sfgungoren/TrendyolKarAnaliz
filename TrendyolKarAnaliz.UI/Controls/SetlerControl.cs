@@ -40,6 +40,7 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
 
     private List<SetOneriDto> _oneriler = [];
     private List<UrunSeti> _setler = [];
+    private List<SetListeModel> _setListeModelleri = [];
 
     public SetlerControl()
     {
@@ -238,7 +239,7 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
         UiYardimcisi.ParaSutunuFormatla(_viewOneriler, nameof(SetOneriDto.TahminiSetNetKari), "Tahmini Net Kâr (₺)");
         _viewOneriler.BestFitColumns();
 
-        var listeModelleri = _setler.Select(s => new SetListeModel
+        _setListeModelleri = _setler.Select(s => new SetListeModel
         {
             Id = s.Id,
             SetAdi = s.SetAdi,
@@ -248,7 +249,7 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
             AktifMi = s.AktifMi
         }).ToList();
 
-        _gridSetler.DataSource = listeModelleri;
+        _gridSetler.DataSource = _setListeModelleri;
         _viewSetler.PopulateColumns();
         if (_viewSetler.Columns[nameof(SetListeModel.Id)] is { } sid) sid.Visible = false;
         if (_viewSetler.Columns[nameof(SetListeModel.SetAdi)] is { } s1) s1.Caption = "Set Adı";
@@ -257,6 +258,13 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
         UiYardimcisi.ParaSutunuFormatla(_viewSetler, nameof(SetListeModel.SatisFiyati), "Satış Fiyatı (₺)");
         if (_viewSetler.Columns[nameof(SetListeModel.AktifMi)] is { } s4) s4.Caption = "Aktif";
         _viewSetler.BestFitColumns();
+
+        // Kayıtlı set varsa ilk satır otomatik seçili gelsin ve sağdaki simülatör anında dolsun
+        if (_setListeModelleri.Count > 0)
+        {
+            _viewSetler.FocusedRowHandle = 0;
+            _viewSetler.SelectRow(0);
+        }
 
         await SeciliSetDegistiAsync();
     }
@@ -337,9 +345,13 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
         }
     }
 
+    private SetListeModel? SeciliSetModeliGetir() =>
+        (_viewSetler.GetFocusedRow() as SetListeModel) ?? _setListeModelleri.FirstOrDefault();
+
     private async Task SeciliSetDegistiAsync()
     {
-        if (_viewSetler.GetFocusedRow() is not SetListeModel secili)
+        var secili = SeciliSetModeliGetir();
+        if (secili is null)
         {
             _lblSeciliSet.Text = "Simüle etmek için soldan bir set seçin...";
             _lblSetNetKar.Text = "SET NET KÂR: —";
@@ -354,7 +366,8 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
 
     private async Task SetSimuleEtAsync()
     {
-        if (_viewSetler.GetFocusedRow() is not SetListeModel secili)
+        var secili = SeciliSetModeliGetir();
+        if (secili is null)
             return;
 
         try

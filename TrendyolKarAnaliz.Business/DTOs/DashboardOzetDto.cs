@@ -17,7 +17,6 @@ public class DashboardOzetDto
     public decimal BekleyenHakedisTutari { get; set; }
     public decimal VadesiGecmisHakedisTutari { get; set; }
     public decimal MutabikHakedisTutari { get; set; }
-    public bool GiderDagilimiKatalogTahminiMi { get; set; }
     public GiderDagilimiDto GiderDagilimi { get; set; } = new();
     public List<UrunKarOzetDto> EnKarliUrunler { get; set; } = [];
     public List<UrunKarOzetDto> ZararliVeyaDusukMarjliUrunler { get; set; } = [];

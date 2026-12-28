@@ -24,7 +24,8 @@ public static class DataSeeder
     public static async Task SeedAsync(
         AppDbContext context,
         string? seedDataDirectory = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool? demoVerisiYukle = null)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -37,7 +38,8 @@ public static class DataSeeder
         await SeedKargoBaremTarifeleriAsync(context, Path.Combine(seedDir, CargoBaremCsvFileName), cancellationToken);
         await SeedSaticiAyarlariAsync(context, cancellationToken);
 
-        if (CanliApiModuAktifMi())
+        var demoYuklensinMi = demoVerisiYukle ?? !CanliApiModuAktifMi();
+        if (!demoYuklensinMi)
             return;
 
         await SeedOrnekUrunlerAsync(context, cancellationToken);

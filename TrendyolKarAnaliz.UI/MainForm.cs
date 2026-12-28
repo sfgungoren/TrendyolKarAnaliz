@@ -56,7 +56,7 @@ public class MainForm : XtraForm
         var ustBarIcerik = new Panel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(14, 8, 14, 8),
+            Padding = new Padding(10, 8, 10, 8),
             BackColor = Color.Transparent
         };
 
@@ -67,7 +67,7 @@ public class MainForm : XtraForm
             AutoSizeMode = LabelAutoSizeMode.None,
             Appearance =
             {
-                Font = new Font("Segoe UI", 11.5F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 11F, FontStyle.Bold),
                 ForeColor = UiYardimcisi.RenkMetinAna,
                 TextOptions =
                 {
@@ -86,15 +86,16 @@ public class MainForm : XtraForm
             AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink,
             WrapContents = false,
             BackColor = Color.Transparent,
+            Margin = new Padding(0),
             Padding = new Padding(0, 1, 0, 0)
         };
 
-        // Aktif Mod Rozeti (🟢 CANLI TRENDYOL API / 🟠 DEMO MODU)
+        // Aktif Mod Rozeti (🟢 CANLI TRENDYOL API / 🟠 DEMO MODU) — 1366px'te dahi kırpılmaz
         _pnlModRozeti = new PanelControl
         {
-            Width = 195,
+            Width = 178,
             Height = 34,
-            Margin = new Padding(0, 0, 8, 0),
+            Margin = new Padding(0, 0, 6, 0),
             BorderStyle = BorderStyles.Simple,
             Appearance =
             {
@@ -110,7 +111,7 @@ public class MainForm : XtraForm
             AutoSizeMode = LabelAutoSizeMode.None,
             Appearance =
             {
-                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 8.6F, FontStyle.Bold),
                 ForeColor = UiYardimcisi.RenkTuruncuMetin,
                 TextOptions =
                 {
@@ -126,7 +127,7 @@ public class MainForm : XtraForm
         // Bildirim Zili Butonu
         _btnBildirimler = UstBarButonOlustur(
             "Bildirimler (0)",
-            148,
+            136,
             Color.FromArgb(48, 52, 64),
             IkonYardimcisi.Bildirim(false));
         _btnBildirimler.Click += (_, _) => BildirimPenceresiAc();
@@ -134,7 +135,7 @@ public class MainForm : XtraForm
         // PDF / Yazdırılabilir Rapor (XtraReport) Butonu
         var btnRapor = UstBarButonOlustur(
             "PDF / Rapor (XtraReport)",
-            230,
+            216,
             UiYardimcisi.RenkTrendyolTuruncu,
             IkonYardimcisi.Rapor());
         btnRapor.Click += async (_, _) => await RaporOnizleAsync();
@@ -142,9 +143,10 @@ public class MainForm : XtraForm
         // Verileri Yenile Butonu
         var btnYenile = UstBarButonOlustur(
             "Verileri Yenile",
-            136,
+            128,
             Color.FromArgb(48, 52, 64),
-            IkonYardimcisi.Yenile());
+            IkonYardimcisi.Yenile(),
+            sagBosluk: 0);
         btnYenile.Click += async (_, _) => await AktifModuluYenileAsync();
 
         sagAksiyonBar.Controls.AddRange([_pnlModRozeti, _btnBildirimler, btnRapor, btnYenile]);
@@ -158,7 +160,7 @@ public class MainForm : XtraForm
         var solMenuPanel = new Panel
         {
             Dock = DockStyle.Left,
-            Width = 268,
+            Width = 248,
             BackColor = Color.FromArgb(26, 28, 34)
         };
 
@@ -289,22 +291,22 @@ public class MainForm : XtraForm
         };
     }
 
-    private static SimpleButton UstBarButonOlustur(string text, int genislik, Color arkaPlan, SvgImage ikon)
+    private static SimpleButton UstBarButonOlustur(string text, int genislik, Color arkaPlan, SvgImage ikon, int sagBosluk = 6)
     {
         var btn = new SimpleButton
         {
             Text = text,
             Width = genislik,
             Height = 34,
-            Margin = new Padding(0, 0, 8, 0)
+            Margin = new Padding(0, 0, sagBosluk, 0)
         };
         btn.ImageOptions.SvgImage = ikon;
-        btn.ImageOptions.SvgImageSize = new Size(16, 16);
+        btn.ImageOptions.SvgImageSize = new Size(15, 15);
         btn.ImageOptions.ImageToTextAlignment = ImageAlignToText.LeftCenter;
         btn.ImageOptions.ImageToTextIndent = 6;
         btn.Appearance.BackColor = arkaPlan;
         btn.Appearance.ForeColor = Color.White;
-        btn.Appearance.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+        btn.Appearance.Font = new Font("Segoe UI", 8.6F, FontStyle.Bold);
         btn.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
         btn.Appearance.Options.UseBackColor = true;
         btn.Appearance.Options.UseForeColor = true;

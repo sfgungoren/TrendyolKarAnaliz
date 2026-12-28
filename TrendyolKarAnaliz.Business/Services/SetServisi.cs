@@ -524,15 +524,17 @@ public class SetServisi : ISetServisi
         }
 
         // 4. Öncelik (Çapraz Satış / Kargo Paylaşımı): Küçük/gerçek mağazalarda (ör. 5 ürün)
-        // kargo oranı >= %15 veya düşük/negatif kârlı ürünler için kategori farkı gözetmeksizin
-        // en az 1-3 akıllı çapraz satış seti öner
-        var hedefMinimumOneri = Math.Min(3, urunler.Count - 1);
+        // kargo oranı >= %12 veya düşük/negatif kârlı ürünler için kategori farkı gözetmeksizin
+        // 3-5 mantıklı çapraz satış / tek kargo set önerisi üret
+        var maksimumCiftSayisi = (urunler.Count * (urunler.Count - 1)) / 2;
+        var hedefMinimumOneri = Math.Min(5, maksimumCiftSayisi);
         if (oneriler.Count < hedefMinimumOneri)
         {
             var adayTetikleyiciler = urunler
                 .Where(u =>
-                    (kirilimlar[u.Id].SatisFiyati > 0 && (kirilimlar[u.Id].KargoToplam / kirilimlar[u.Id].SatisFiyati) >= 0.15m) ||
-                    kirilimlar[u.Id].NetKar <= 0m)
+                    (kirilimlar[u.Id].SatisFiyati > 0 && (kirilimlar[u.Id].KargoToplam / kirilimlar[u.Id].SatisFiyati) >= 0.12m) ||
+                    kirilimlar[u.Id].NetKar <= 0m ||
+                    kirilimlar[u.Id].NetKarMarjiYuzde < 20m)
                 .OrderByDescending(u => kirilimlar[u.Id].KargoOraniYuzde)
                 .ThenBy(u => kirilimlar[u.Id].NetKar)
                 .ToList();
@@ -558,6 +560,9 @@ public class SetServisi : ISetServisi
 
                 foreach (var partner in partnerAdaylari)
                 {
+                    if (oneriler.Count >= hedefMinimumOneri)
+                        break;
+
                     var kume = new List<Urun> { tetikleyici, partner };
                     var imza = ImzaOlustur(kume);
                     if (!gorulenImzalar.Add(imza))
@@ -583,7 +588,6 @@ public class SetServisi : ISetServisi
                         imza);
 
                     oneriler.Add(oneri);
-                    break;
                 }
             }
         }

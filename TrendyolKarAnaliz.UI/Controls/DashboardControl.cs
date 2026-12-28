@@ -26,6 +26,7 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
     private readonly ChartControl _chartEnKarli;
     private readonly ChartControl _chartGiderDagilimi;
     private readonly GroupControl _grpPie;
+    private readonly LabelControl _lblSiparisYok;
     private readonly GridControl _gridEnKarli;
     private readonly GridView _viewEnKarli;
 
@@ -117,6 +118,27 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
             Dock = DockStyle.Fill,
             Margin = new Padding(6, 4, 6, 4)
         };
+        _lblSiparisYok = new LabelControl
+        {
+            Text = "Sipariş kaydı bulunmuyor.",
+            Dock = DockStyle.Fill,
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Visible = false,
+            Appearance =
+            {
+                BackColor = UiYardimcisi.RenkZeminKoyu,
+                ForeColor = UiYardimcisi.RenkMetinIkincil,
+                Font = new Font("Segoe UI", 10.5F, FontStyle.Italic),
+                TextOptions =
+                {
+                    HAlignment = HorzAlignment.Center,
+                    VAlignment = VertAlignment.Center,
+                    HotkeyPrefix = HKeyPrefix.None
+                },
+                Options = { UseBackColor = true, UseForeColor = true, UseFont = true, UseTextOptions = true }
+            }
+        };
+        _grpPie.Controls.Add(_lblSiparisYok);
         _grpPie.Controls.Add(_chartGiderDagilimi);
 
         grafikPanel.Controls.Add(grpBar, 0, 0);
@@ -205,14 +227,9 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
             xy.AxisX.Label.TextColor = UiYardimcisi.RenkMetinAna;
         }
 
-        // Doughnut Chart: Gider Dağılımı (sipariş yoksa tahmini katalog bazlı gider dağılımı)
-        _chartGiderDagilimi.Titles[0].Text = ozet.GiderDagilimiKatalogTahminiMi
-            ? "Gider Dağılımı (Tahmini Katalog Bazlı)"
-            : "Sipariş Gider Dağılımı";
-        _grpPie.Text = ozet.GiderDagilimiKatalogTahminiMi
-            ? "Gider Kalemleri Oranı (Tahmini Katalog Bazlı)"
-            : "Gider Kalemleri Oranı";
-
+        // Doughnut Chart: Yalnızca gerçek SiparisHakedisleri gider dağılımı
+        _chartGiderDagilimi.Titles[0].Text = "Sipariş Gider Dağılımı";
+        _grpPie.Text = "Gider Kalemleri Oranı";
         _chartGiderDagilimi.Series.Clear();
         var pieSerisi = new Series("Giderler", ViewType.Doughnut);
         var g = ozet.GiderDagilimi;
@@ -227,9 +244,21 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
             ("İade Riski", g.ToplamIadeRiski)
         };
 
-        foreach (var (ad, tutar) in kalemler.Where(k => k.Tutar > 0))
+        var doluKalemler = kalemler.Where(k => k.Tutar > 0).ToList();
+        if (doluKalemler.Count == 0)
         {
-            pieSerisi.Points.Add(new SeriesPoint(ad, (double)tutar));
+            _chartGiderDagilimi.Visible = false;
+            _lblSiparisYok.Visible = true;
+            _lblSiparisYok.BringToFront();
+        }
+        else
+        {
+            _lblSiparisYok.Visible = false;
+            _chartGiderDagilimi.Visible = true;
+            foreach (var (ad, tutar) in doluKalemler)
+            {
+                pieSerisi.Points.Add(new SeriesPoint(ad, (double)tutar));
+            }
         }
 
         pieSerisi.Label.TextPattern = "{VP:P1}";

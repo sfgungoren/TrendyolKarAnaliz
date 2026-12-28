@@ -75,12 +75,40 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         _lblModDurum.Appearance.Options.UseTextOptions = true;
         _lblModDurum.Text = "🟠 DEMO (ÖRNEK VERİ) MODU AKTİF";
 
+        var modButonBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Right,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            BackColor = Color.Transparent,
+            Margin = new Padding(0),
+            Padding = new Padding(0)
+        };
+
+        var btnMevcutUrunVeri = new SimpleButton
+        {
+            Text = "Mevcut Ürünlerime Sipariş & Set Verisi Üret",
+            Width = 310,
+            Height = 34,
+            Margin = new Padding(0, 0, 8, 0)
+        };
+        btnMevcutUrunVeri.Appearance.BackColor = UiYardimcisi.RenkYesil;
+        btnMevcutUrunVeri.Appearance.ForeColor = Color.White;
+        btnMevcutUrunVeri.Appearance.Font = new Font("Segoe UI", 8.8F, FontStyle.Bold);
+        btnMevcutUrunVeri.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        btnMevcutUrunVeri.Appearance.Options.UseBackColor = true;
+        btnMevcutUrunVeri.Appearance.Options.UseForeColor = true;
+        btnMevcutUrunVeri.Appearance.Options.UseFont = true;
+        btnMevcutUrunVeri.Appearance.Options.UseTextOptions = true;
+        btnMevcutUrunVeri.Click += async (_, _) => await MevcutUrunlereVeriUretAsync();
+
         var btnDemoSifirla = new SimpleButton
         {
-            Text = "Örnek Verilere Sıfırla / Demo Verisi Üret",
-            Dock = DockStyle.Right,
-            Width = 315,
-            Height = 34
+            Text = "Demo Verisine Sıfırla",
+            Width = 165,
+            Height = 34,
+            Margin = new Padding(0)
         };
         btnDemoSifirla.Appearance.BackColor = UiYardimcisi.RenkKoyuGri;
         btnDemoSifirla.Appearance.ForeColor = Color.White;
@@ -90,9 +118,11 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         btnDemoSifirla.Appearance.Options.UseTextOptions = true;
         btnDemoSifirla.Click += async (_, _) => await DemoVerisineSifirlaAsync();
 
+        modButonBar.Controls.AddRange([btnMevcutUrunVeri, btnDemoSifirla]);
+
         _pnlModBandi.Controls.Add(_lblModDurum);
         _pnlModBandi.Controls.Add(new Panel { Dock = DockStyle.Right, Width = 10 });
-        _pnlModBandi.Controls.Add(btnDemoSifirla);
+        _pnlModBandi.Controls.Add(modButonBar);
 
         // 2. ANA DİKEY BÖLME (ÜST: API/XML + SENKRON | ALT: HAKEDİŞ DOĞRULAMA RAPORU)
         var splitAna = new SplitContainerControl
@@ -597,6 +627,36 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         catch (Exception ex)
         {
             UiYardimcisi.HataGoster($"Komisyon oranları uygulanamadı:\n{ex.Message}");
+        }
+    }
+
+    private async Task MevcutUrunlereVeriUretAsync()
+    {
+        if (!UiYardimcisi.OnayAl(
+                "Yalnızca veritabanındaki mevcut kendi ürünleriniz kullanılarak (hiçbir yeni ürün eklenmeden veya mevcut ürünler silinmeden):\n" +
+                "• 0 stoklu ürünler aktif stoklara güncellenecek\n" +
+                "• 25 gerçekçi sipariş & hakediş kaydı\n" +
+                "• 4 aktif tek-kargo ürün seti\n" +
+                "• 5 farklı tipte kampanya kaydı oluşturulacak.\n\nCanlı API modu korunacaktır. Devam edilsin mi?",
+                "Mevcut Ürünlere Mağaza Verisi Üret"))
+            return;
+
+        try
+        {
+            Cursor = Cursors.WaitCursor;
+            await using var kapsam = UygulamaServisKonteyneri.KapsamOlustur();
+            var ozetMesaj = await kapsam.TrendyolEntegrasyonServisi.MevcutUrunlereMagazaVerisiUretAsync();
+            LogEkle(ozetMesaj.Replace("\n", " | "));
+            await VerileriYenileAsync();
+            UiYardimcisi.BilgiGoster(ozetMesaj, "Mağaza Verileri Hazır");
+        }
+        catch (Exception ex)
+        {
+            UiYardimcisi.HataGoster($"Veri üretilirken hata oluştu:\n{ex.Message}");
+        }
+        finally
+        {
+            Cursor = Cursors.Default;
         }
     }
 

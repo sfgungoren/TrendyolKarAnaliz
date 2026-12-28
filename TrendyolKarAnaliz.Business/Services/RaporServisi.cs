@@ -57,20 +57,11 @@ public class RaporServisi : IRaporServisi
 
         var hakedisOzet = await _hakedisServisi.OzetGetirAsync(cancellationToken);
 
-        // Katalog bazlı ürün kâr özetleri (sipariş yoksa katalog bazlı tahmini gider dağılımında da kullanılır)
+        // Katalog bazlı ürün kâr özetleri
         var urunOzetleri = new List<UrunKarOzetDto>(urunler.Count);
-        var katalogGiderDagilimi = new GiderDagilimiDto();
         foreach (var urun in urunler.Where(u => u.AktifMi))
         {
             var kirilim = await _karServisi.HesaplaAsync(urun, cancellationToken: cancellationToken);
-            katalogGiderDagilimi.ToplamMaliyet += kirilim.MaliyetFiyati;
-            katalogGiderDagilimi.ToplamKomisyon += kirilim.KomisyonTutari;
-            katalogGiderDagilimi.ToplamKargo += kirilim.KargoToplam;
-            katalogGiderDagilimi.ToplamPlatformUcreti += kirilim.PlatformUcreti;
-            katalogGiderDagilimi.ToplamStopaj += kirilim.StopajTutari;
-            katalogGiderDagilimi.ToplamKdvMahsuplasma += kirilim.KdvMahsuplasma;
-            katalogGiderDagilimi.ToplamIadeRiski += kirilim.IadeRiski;
-
             urunOzetleri.Add(new UrunKarOzetDto
             {
                 UrunId = urun.Id,
@@ -85,7 +76,7 @@ public class RaporServisi : IRaporServisi
             });
         }
 
-        // Aktif (iptal ve iade olmayan) siparişler üzerinden ciro ve 10 kalemli gider dağılımı
+        // Yalnızca veritabanındaki gerçek (iptal/iade olmayan) SiparisHakedisleri toplamı
         var gecerliSiparisler = siparisler
             .Where(s => s.Durum is not (SiparisDurumu.Iptal or SiparisDurumu.IadeEdildi))
             .ToList();
@@ -93,43 +84,33 @@ public class RaporServisi : IRaporServisi
         var giderDagilimi = new GiderDagilimiDto();
         decimal toplamCiro = 0m;
         decimal toplamNetKar = 0m;
-        var katalogTahminiKullanildi = false;
 
-        if (gecerliSiparisler.Count == 0 && urunOzetleri.Count > 0)
+        foreach (var siparis in gecerliSiparisler)
         {
-            // Sipariş yoksa aktif ürünlerin 1'er adetlik tahmini gider dağılımını göster (grafik boş kalmaz)
-            giderDagilimi = katalogGiderDagilimi;
-            katalogTahminiKullanildi = true;
-        }
-        else
-        {
-            foreach (var siparis in gecerliSiparisler)
+            toplamCiro += siparis.SatisFiyati;
+
+            if (siparis.Urun is not null)
             {
-                toplamCiro += siparis.SatisFiyati;
+                var kirilim = await _karServisi.HesaplaAsync(
+                    siparis.Urun,
+                    satisFiyati: siparis.SatisFiyati,
+                    zamanindaTeslimMi: siparis.ZamanindaTeslimMi,
+                    kargoFirmasi: siparis.KargoFirmasi,
+                    desi: siparis.Desi,
+                    cancellationToken: cancellationToken);
 
-                if (siparis.Urun is not null)
-                {
-                    var kirilim = await _karServisi.HesaplaAsync(
-                        siparis.Urun,
-                        satisFiyati: siparis.SatisFiyati,
-                        zamanindaTeslimMi: siparis.ZamanindaTeslimMi,
-                        kargoFirmasi: siparis.KargoFirmasi,
-                        desi: siparis.Desi,
-                        cancellationToken: cancellationToken);
-
-                    giderDagilimi.ToplamMaliyet += kirilim.MaliyetFiyati;
-                    giderDagilimi.ToplamKomisyon += kirilim.KomisyonTutari;
-                    giderDagilimi.ToplamKargo += kirilim.KargoToplam;
-                    giderDagilimi.ToplamPlatformUcreti += kirilim.PlatformUcreti;
-                    giderDagilimi.ToplamStopaj += kirilim.StopajTutari;
-                    giderDagilimi.ToplamKdvMahsuplasma += kirilim.KdvMahsuplasma;
-                    giderDagilimi.ToplamIadeRiski += kirilim.IadeRiski;
-                    toplamNetKar += kirilim.NetKar;
-                }
-                else
-                {
-                    toplamNetKar += siparis.TahminiNetKar;
-                }
+                giderDagilimi.ToplamMaliyet += kirilim.MaliyetFiyati;
+                giderDagilimi.ToplamKomisyon += kirilim.KomisyonTutari;
+                giderDagilimi.ToplamKargo += kirilim.KargoToplam;
+                giderDagilimi.ToplamPlatformUcreti += kirilim.PlatformUcreti;
+                giderDagilimi.ToplamStopaj += kirilim.StopajTutari;
+                giderDagilimi.ToplamKdvMahsuplasma += kirilim.KdvMahsuplasma;
+                giderDagilimi.ToplamIadeRiski += kirilim.IadeRiski;
+                toplamNetKar += kirilim.NetKar;
+            }
+            else
+            {
+                toplamNetKar += siparis.TahminiNetKar;
             }
         }
 
@@ -162,7 +143,6 @@ public class RaporServisi : IRaporServisi
             BekleyenHakedisTutari = hakedisOzet.BekleyenHakedisTutari,
             VadesiGecmisHakedisTutari = hakedisOzet.VadesiGecmisHakedisTutari,
             MutabikHakedisTutari = hakedisOzet.ToplamGerceklesenHakedis,
-            GiderDagilimiKatalogTahminiMi = katalogTahminiKullanildi,
             GiderDagilimi = giderDagilimi,
             EnKarliUrunler = urunOzetleri
                 .OrderByDescending(u => u.NetKar)
