@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using TrendyolKarAnaliz.Business.Exceptions;
 using TrendyolKarAnaliz.Business.Services;
+using TrendyolKarAnaliz.Business.Services.AI;
 using TrendyolKarAnaliz.Business.Services.Cargo;
 using TrendyolKarAnaliz.Business.Services.Trendyol;
 using TrendyolKarAnaliz.Entities.Entities;
@@ -193,8 +195,8 @@ public class TrendyolApiVeXmlTestleri
             {
                 const string p = """
                 {"totalElements":2,"totalPages":1,"content":[
-                  {"stockCode":"REAL-01","title":"Canlı Ürün 1","categoryName":"Ev","brand":"X","salePrice":320.00,"quantity":10,"dimensionalWeight":2,"commissionRate":19.5,"archived":false},
-                  {"stockCode":"REAL-02","title":"Canlı Ürün 2","categoryName":"Aksesuar","brand":"Y","salePrice":180.00,"quantity":5,"dimensionalWeight":1,"commissionRate":21.0,"archived":false}
+                  {"title":"Canlı Ürün 1","category":{"id":1,"name":"Ev"},"brand":{"id":1,"name":"X"},"variants":[{"stockCode":"REAL-01","commission":19.5,"stock":{"quantity":10},"price":{"salePrice":320.00},"archived":false}]},
+                  {"title":"Canlı Ürün 2","category":{"id":2,"name":"Aksesuar"},"brand":{"id":2,"name":"Y"},"variants":[{"stockCode":"REAL-02","commission":21.0,"stock":{"quantity":5},"price":{"salePrice":180.00},"archived":false}]}
                 ]}
                 """;
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(p, Encoding.UTF8, "application/json") };
@@ -217,6 +219,7 @@ public class TrendyolApiVeXmlTestleri
         }));
 
         var api = new TrendyolApiServisi(http, rateLimitBeklemeMs: 0);
+        var kayitliCanliMod = false;
         var ent = new TrendyolEntegrasyonServisi(
             db.Context,
             api,
@@ -227,7 +230,7 @@ public class TrendyolApiVeXmlTestleri
                 TrendyolSupplierId = "111",
                 TrendyolApiKey = "k",
                 TrendyolApiSecret = "s",
-                CanliApiModu = false
+                CanliApiModu = kayitliCanliMod
             },
             canliModKaydedici: c => canliModKaydedildi = c);
 
@@ -252,6 +255,82 @@ public class TrendyolApiVeXmlTestleri
 
         var real1 = await db.Context.Urunler.FirstAsync(u => u.TrendyolSku == "REAL-01");
         Assert.Equal(19.5m, real1.OzelKomisyonOrani);
+        Assert.Equal(1m, real1.Desi);
+
+        // 3) Product v2 desi döndürmediği için kullanıcının girdiği desi ve maliyet sonraki senkronizasyonda korunmalı
+        kayitliCanliMod = true;
+        real1.Desi = 4.5m;
+        real1.MaliyetFiyati = 111m;
+        await db.Context.SaveChangesAsync();
+        await ent.VerileriSenkronizeEtAsync(DateTime.Today.AddDays(-7), DateTime.Today);
+
+        var real1Yeni = await db.Context.Urunler.AsNoTracking().FirstAsync(u => u.TrendyolSku == "REAL-01");
+        Assert.Equal(4.5m, real1Yeni.Desi);
+        Assert.Equal(111m, real1Yeni.MaliyetFiyati);
+    }
+
+    [Fact]
+    public async Task UrunleriCek_ProductV2Yaniti_IcerikVeVaryantAlanlariniDogruCozer()
+    {
+        string? url = null;
+        using var http = new HttpClient(new MockHttpHandler(req =>
+        {
+            url = req.RequestUri!.ToString();
+            const string json = """
+            {"totalElements":2,"totalPages":1,"nextPageToken":"T","content":[
+              {"productMainId":"ANA-1","title":"Havlu","brand":{"id":1,"name":"MarkaX"},"category":{"id":2,"name":"Ev Tekstili"},"variants":[
+                {"barcode":"B1","stockCode":"SKU-1","commission":7.83,"stock":{"quantity":12},"price":{"salePrice":222.50,"listPrice":250},"archived":false},
+                {"barcode":"B2","stockCode":"","commission":7.83,"stock":{"lastModifiedDate":null},"price":{"salePrice":199,"listPrice":222},"archived":true},
+                {"barcode":"B4","price":{"salePrice":50},"blacklisted":true},
+                {"barcode":"B3","stockCode":"FIYATSIZ","stock":{"quantity":3},"archived":false}
+              ]},
+              {"title":"Varyantsız içerik"}
+            ]}
+            """;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        }));
+
+        var liste = await new TrendyolApiServisi(http, rateLimitBeklemeMs: 0).UrunleriCekAsync("12345", "k", "s");
+
+        Assert.Equal($"{TrendyolApiServisi.BaseUrl}/product/sellers/12345/products/approved?page=0&size=100", url);
+        Assert.Equal(3, liste.Count);
+
+        Assert.Equal("SKU-1", liste[0].Sku);
+        Assert.Equal("Havlu", liste[0].Baslik);
+        Assert.Equal("MarkaX", liste[0].Marka);
+        Assert.Equal("Ev Tekstili", liste[0].Kategori);
+        Assert.Equal(222.50m, liste[0].SatisFiyati);
+        Assert.Equal(12, liste[0].StokAdedi);
+        Assert.Equal(7.83m, liste[0].KomisyonOrani);
+        Assert.True(liste[0].AktifMi);
+
+        // Stok kodu boşsa barkod kullanılır; stok miktarı gelmezse 0 kabul edilir.
+        Assert.Equal("B2", liste[1].Sku);
+        Assert.Equal(0, liste[1].StokAdedi);
+        Assert.False(liste[1].AktifMi);
+
+        // Kara listedeki ürün satılamadığından pasif işaretlenir.
+        Assert.Equal("B4", liste[2].Sku);
+        Assert.False(liste[2].AktifMi);
+    }
+
+    [Fact]
+    public async Task UrunleriCek_OnBinKayitSinirindanSonra_NextPageTokenIleDevamEder()
+    {
+        var urller = new List<string>();
+        using var http = new HttpClient(new MockHttpHandler(req =>
+        {
+            urller.Add(req.RequestUri!.Query);
+            var json = $$"""{"totalPages":102,"nextPageToken":"T{{urller.Count}}","content":[{"title":"U","variants":[{"stockCode":"S{{urller.Count}}","price":{"salePrice":10} } ] } ] }""";
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        }));
+
+        var liste = await new TrendyolApiServisi(http, rateLimitBeklemeMs: 0).UrunleriCekAsync("12345", "k", "s");
+
+        Assert.Equal(102, liste.Count);
+        Assert.Equal("?page=99&size=100", urller[99]);
+        Assert.Equal("?nextPageToken=T100&size=100", urller[100]);
+        Assert.Equal("?nextPageToken=T101&size=100", urller[101]);
     }
 
     [Fact]
@@ -342,5 +421,35 @@ public class TrendyolApiVeXmlTestleri
         Assert.True(doluDash.ToplamCiro > 0m);
         Assert.True(doluDash.GiderDagilimi.ToplamKomisyon > 0m);
         Assert.True(doluDash.GiderDagilimi.ToplamKargo > 0m);
+
+        // Satıcı asistanına her ürünün kâr motorundan gelen net kârı ve marjı, en düşük marjdan başlayarak gönderilmeli
+        var istem = string.Empty;
+        using var http = new HttpClient(new MockHttpHandler(istek =>
+        {
+            using var govde = JsonDocument.Parse(istek.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            istem = govde.RootElement.GetProperty("contents")[0].GetProperty("parts")[0].GetProperty("text").GetString()!;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"candidates":[{"content":{"parts":[{"text":"Tamam"}]}}]}""", Encoding.UTF8, "application/json")
+            };
+        }));
+        var asistan = new GeminiYapayZekaServisi(http, "test-anahtari");
+        Assert.Equal("Tamam", await asistan.SaticiAsistaniSorAsync("En düşük marjlı ürünüm hangisi?", doluDash, sonUrunler));
+
+        var urunSatirlari = istem.Split('\n').Select(s => s.Trim()).Where(s => s.StartsWith("- [", StringComparison.Ordinal)).ToList();
+        var beklenenSira = new List<(string Sku, decimal NetKar, decimal Marj)>();
+        foreach (var u in sonUrunler)
+        {
+            var kirilim = await kar.HesaplaAsync(u);
+            beklenenSira.Add((u.TrendyolSku, kirilim.NetKar, kirilim.NetKarMarjiYuzde));
+        }
+        beklenenSira = beklenenSira.OrderBy(b => b.Marj).ToList();
+
+        Assert.Equal(beklenenSira.Count, urunSatirlari.Count);
+        for (var i = 0; i < beklenenSira.Count; i++)
+        {
+            Assert.StartsWith($"- [{beklenenSira[i].Sku}]", urunSatirlari[i]);
+            Assert.Contains($"Net Kâr: {beklenenSira[i].NetKar:N2} TL | Kâr Marjı: %{beklenenSira[i].Marj:N2}", urunSatirlari[i]);
+        }
     }
 }

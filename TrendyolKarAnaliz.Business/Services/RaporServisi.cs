@@ -152,6 +152,9 @@ public class RaporServisi : IRaporServisi
                 .Where(u => u.NetKar <= 0 || u.NetKarMarjiYuzde < 10m || u.KargoOraniYuzde >= 25m)
                 .OrderBy(u => u.NetKar)
                 .Take(enKarliLimit)
+                .ToList(),
+            UrunKarOzetleri = urunOzetleri
+                .OrderBy(u => u.NetKarMarjiYuzde)
                 .ToList()
         };
     }

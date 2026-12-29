@@ -10,7 +10,6 @@ public class TrendyolUrunDto
     public string? Marka { get; set; }
     public decimal SatisFiyati { get; set; }
     public int StokAdedi { get; set; }
-    public decimal Desi { get; set; } = 1m;
     public decimal? KomisyonOrani { get; set; }
     public bool AktifMi { get; set; } = true;
 }

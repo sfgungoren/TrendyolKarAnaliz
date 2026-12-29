@@ -26,8 +26,8 @@ Bu uygulama:
 | Masaüstü Arayüzü | Windows Forms + **DevExpress 26.2.3** (`Office 2019 Black` Koyu SaaS Tema + `#FF6000` Trendyol Turuncusu) |
 | Grafik ve Raporlama | DevExpress `ChartControl` (Bar & Doughnut), `XtraReport` (`KarlilikRaporu`), Excel/PDF Dışa Aktarım |
 | ORM ve Veritabanı | Entity Framework Core 10 + SQLite (`trendyol_analiz.db`) |
-| Dış Entegrasyonlar | **Trendyol Partner Integration API** (Basic Auth, 15 günlük dilimleme, HTTP 429 retry), Tedarikçi XML (`XDocument`), **Gemini 3.5 Flash Lite REST API** |
-| Otomatik Testler | **xUnit** (`TrendyolKarAnaliz.Tests`) — 40+ birim ve entegrasyon testi |
+| Dış Entegrasyonlar | **Trendyol Partner Integration API** (Product v2, Basic Auth, 15 günlük dilimleme, HTTP 429 retry), Tedarikçi XML (`XDocument`), **Gemini 3.5 Flash Lite REST API** (otomatik yedek model) |
+| Otomatik Testler | **xUnit** (`TrendyolKarAnaliz.Tests`) — 45 birim ve entegrasyon testi |
 
 ---
 
@@ -65,9 +65,9 @@ TrendyolKarAnaliz.sln
 3. **Set (Bundling) Yönetimi:** Yüksek kargo oranlı/düşük marjlı ürünler için akıllı çapraz satış set önerileri, tek tıkla set oluşturma, tek kargo tasarruf simülatörü ve stok `0` olduğunda bağlı setleri otomatik pasife çekme.
 4. **Kampanya Simülatörü:** 5 çok biçimli kampanya tipi simülasyonu, bilinçli zarar (loss-leader) bayrağı ve aynı ürün/set için çifte indirim tarih çakışması uyarısı.
 5. **Sipariş & Hakediş Mutabakatı:** Durum filtreleme, vadesi geçmiş (kırmızı) ve mutabık (yeşil) koşullu satır renklendirmesi, manuel mutabakat + sapma (`₺` / `%`) hesabı ve Excel dışa aktarım.
-6. **Trendyol API & Doğrulama:** Canlı Trendyol Partner API bağlantısı, tarih aralıklı ürün/sipariş/hakediş çekme, Hakediş Doğrulama Raporu, gerçek komisyon oranlarını ürünlere uygulama, tedarikçi XML stok/fiyat güncelleme ve mevcut ürünlere tek tıkla tutarlı sipariş/set/kampanya verisi üretme.
+6. **Trendyol API & Doğrulama:** Canlı Trendyol Partner API (**Product v2**; boş stok kodunda barkoda geçiş, kayıtlı desi değerlerini koruma) bağlantısı, tarih aralıklı ürün/sipariş/hakediş çekme, Hakediş Doğrulama Raporu, gerçek komisyon oranlarını ürünlere uygulama, tedarikçi XML stok/fiyat güncelleme ve mevcut ürünlere tek tıkla tutarlı sipariş/set/kampanya verisi üretme.
 7. **Kargo & Komisyon Tarifeleri:** 3 sekmeli (`Komisyon Tarifeleri`, `Desi Kargo`, `Barem Altı Kargo`) aranabilir ve düzenlenebilir tarife editörü.
-8. **AI Satıcı Asistanı & Ayarlar:** Gemini 3.5 Flash Lite destekli finans & Trendyol SEO asistanı, satıcı profil ayarları ve yerel API anahtarı yönetimi.
+8. **AI Satıcı Asistanı & Ayarlar:** Gemini 3.5 Flash Lite destekli finans & Trendyol SEO asistanı (aktif ürünlerin kâr motorundan hesaplanan net kâr, kâr marjı ve kargo oranı bağlamıyla; yanıt alınamazsa yedek modele yönlendirme), satıcı profil ayarları ve yerel API anahtarı yönetimi.
 
 - **Üst Araç Çubuğu:** Aktif mod rozeti (`🟢 CANLI TRENDYOL API` / `🟠 DEMO MODU`), **Bildirim Zili** (stok `0` ürünler, vadesi geçmiş ödemeler, zarar riskli kampanyalar), **PDF / Yazdırılabilir Rapor (`XtraReport`)** önizleme ve **Verileri Yenile**.
 
@@ -123,5 +123,6 @@ Test kapsamı:
 - 5 çok biçimli kampanya tipi + çifte indirim tarih çakışması + bilinçli zarar tespiti
 - Tek kargo set tasarrufu, çapraz satış set önerileri ve stok `0` olduğunda otomatik set pasifleştirme
 - Hakediş mutabakat sapması (`₺` / `%`) ve vadesi geçmiş ödeme tespiti
-- Trendyol Partner API (`Basic Auth`, `SelfIntegration`, 15 günlük dilimleme, ayrı `Sale`/`Return` istekleri, HTTP `429` 3x otomatik retry, canlı senkronizasyon, XML stok/fiyat güncelleme)
+- Trendyol Partner API (`Product v2` onaylı ürünler, boş SKU → barkod geçişi, `nextPageToken` sayfalama, kayıtlı desi koruma, `Basic Auth`, `SelfIntegration`, 15 günlük dilimleme, ayrı `Sale`/`Return` istekleri, HTTP `429` 3x otomatik retry, canlı senkronizasyon, XML stok/fiyat güncelleme)
+- Gemini AI Satıcı Asistanı bağlam doğrulaması (aktif ürünlerin kâr motorundan gelen net kâr, kâr marjı ve kargo oranı değerlerinin en düşük marjdan en yükseğe sıralı iletilmesi)
 - Entity kapsülleme (`ArgumentException`) doğrulamaları

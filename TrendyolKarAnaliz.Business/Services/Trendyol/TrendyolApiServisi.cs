@@ -16,8 +16,10 @@ namespace TrendyolKarAnaliz.Business.Services.Trendyol;
 /// </summary>
 public class TrendyolApiServisi : ITrendyolApiServisi
 {
-    public const string BaseUrl = "https://api.trendyol.com/integration";
+    public const string BaseUrl = "https://apigw.trendyol.com/integration";
     private const int DilimGunSayisi = 15;
+    private const int UrunSayfaBoyutu = 100;
+    private const int UrunSayfalamaSiniri = 10_000;
     private static readonly int[] VarsayilanRetrySaniyeleri = [3, 6, 10];
     private static readonly string[] HakedisIslemTipleri = ["Sale", "Return"];
 
@@ -50,11 +52,11 @@ public class TrendyolApiServisi : ITrendyolApiServisi
     {
         KimlikBilgileriniDogrula(supplierId, apiKey, apiSecret);
 
-        var url = $"{BaseUrl}/product/sellers/{Uri.EscapeDataString(supplierId.Trim())}/products?page=0&size=1";
+        var url = $"{OnayliUrunlerUrl(supplierId)}?page=0&size=1";
         using var doc = await GetJsonAsync(url, supplierId, apiKey, apiSecret, null, cancellationToken);
 
         var toplamUrun = OkuInt(doc.RootElement, "totalElements") ?? 0;
-        return (true, $"Trendyol Partner API bağlantısı doğrulandı. Hesapta {toplamUrun:N0} ürün kaydı bulundu.");
+        return (true, $"Trendyol Partner API bağlantısı doğrulandı. Hesapta {toplamUrun:N0} onaylı ürün bulundu.");
     }
 
     public async Task<List<TrendyolUrunDto>> UrunleriCekAsync(
@@ -67,68 +69,93 @@ public class TrendyolApiServisi : ITrendyolApiServisi
         KimlikBilgileriniDogrula(supplierId, apiKey, apiSecret);
 
         var sonuc = new List<TrendyolUrunDto>();
-        var sid = Uri.EscapeDataString(supplierId.Trim());
         var page = 0;
         var totalPages = 1;
+        string? sonrakiSayfaToken = null;
 
         while (page < totalPages)
         {
             if (page > 0 && _rateLimitBeklemeMs > 0)
                 await Task.Delay(_rateLimitBeklemeMs, cancellationToken);
 
-            var url = $"{BaseUrl}/product/sellers/{sid}/products?page={page}&size=100";
+            // Product v2: page x size en fazla 10.000 olabilir; sonrasında nextPageToken ile devam edilir.
+            var sayfaParametresi = page * UrunSayfaBoyutu < UrunSayfalamaSiniri
+                ? $"page={page}"
+                : $"nextPageToken={Uri.EscapeDataString(sonrakiSayfaToken ?? string.Empty)}";
+            var url = $"{OnayliUrunlerUrl(supplierId)}?{sayfaParametresi}&size={UrunSayfaBoyutu}";
             progress?.Report($"Trendyol ürünleri çekiliyor (Sayfa {page + 1}/{Math.Max(1, totalPages)})...");
 
             using var doc = await GetJsonAsync(url, supplierId, apiKey, apiSecret, progress, cancellationToken);
             totalPages = OkuInt(doc.RootElement, "totalPages") ?? 1;
+            sonrakiSayfaToken = OkuString(doc.RootElement, "nextPageToken");
 
-            if (!doc.RootElement.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
+            if (!doc.RootElement.TryGetProperty("content", out var content) ||
+                content.ValueKind != JsonValueKind.Array ||
+                content.GetArrayLength() == 0)
                 break;
 
-            var sayfaAdedi = 0;
-            foreach (var item in content.EnumerateArray())
-            {
-                sayfaAdedi++;
-                var sku = OkuString(item, "stockCode")
-                          ?? OkuString(item, "barcode")
-                          ?? OkuString(item, "productMainId");
-
-                if (string.IsNullOrWhiteSpace(sku))
-                    continue;
-
-                var satisFiyati = OkuDecimal(item, "salePrice") ?? OkuDecimal(item, "listPrice") ?? 0m;
-                if (satisFiyati <= 0)
-                    continue;
-
-                var desi = OkuDecimal(item, "dimensionalWeight") ?? 1m;
-                if (desi <= 0) desi = 1m;
-
-                var komisyonOrani = OkuDecimal(item, "commissionRate")
-                                    ?? OkuDecimal(item, "commission")
-                                    ?? OkuDecimal(item, "categoryCommissionRate");
-
-                sonuc.Add(new TrendyolUrunDto
-                {
-                    Sku = sku.Trim(),
-                    Baslik = OkuString(item, "title") ?? sku.Trim(),
-                    Kategori = OkuString(item, "categoryName") ?? "Genel",
-                    Marka = OkuString(item, "brand"),
-                    SatisFiyati = satisFiyati,
-                    StokAdedi = Math.Max(0, OkuInt(item, "quantity") ?? 0),
-                    Desi = desi,
-                    KomisyonOrani = komisyonOrani,
-                    AktifMi = !(OkuBool(item, "archived") ?? false)
-                });
-            }
-
-            if (sayfaAdedi == 0)
-                break;
+            foreach (var icerik in content.EnumerateArray())
+                sonuc.AddRange(UrunIceriginiCoz(icerik));
 
             page++;
+
+            if (page * UrunSayfaBoyutu >= UrunSayfalamaSiniri && string.IsNullOrWhiteSpace(sonrakiSayfaToken))
+                break;
         }
 
         return sonuc;
     }
+
+    /// <summary>
+    /// Product v2 yanıtındaki bir içeriği (content) çözer. Başlık, marka ve kategori içerik düzeyinde;
+    /// stok kodu, fiyat, stok ve komisyon ise içeriğin altındaki varyantlarda (variants) bulunur.
+    /// </summary>
+    private static IEnumerable<TrendyolUrunDto> UrunIceriginiCoz(JsonElement icerik)
+    {
+        if (!icerik.TryGetProperty("variants", out var varyantlar) || varyantlar.ValueKind != JsonValueKind.Array)
+            yield break;
+
+        var baslik = OkuString(icerik, "title");
+        var kategori = OkuAltString(icerik, "category", "name") ?? "Genel";
+        var marka = OkuAltString(icerik, "brand", "name");
+
+        foreach (var varyant in varyantlar.EnumerateArray())
+        {
+            // Trendyol stok kodu tanımlanmamış ürünlerde boş metin döndürebilir; bu durumda barkoda geçilir.
+            var sku = new[]
+            {
+                OkuString(varyant, "stockCode"),
+                OkuString(varyant, "barcode"),
+                OkuString(icerik, "productMainId")
+            }.FirstOrDefault(kod => !string.IsNullOrWhiteSpace(kod));
+
+            if (string.IsNullOrWhiteSpace(sku))
+                continue;
+
+            var satisFiyati = OkuAltDecimal(varyant, "price", "salePrice")
+                              ?? OkuAltDecimal(varyant, "price", "listPrice")
+                              ?? 0m;
+            if (satisFiyati <= 0)
+                continue;
+
+            yield return new TrendyolUrunDto
+            {
+                Sku = sku.Trim(),
+                Baslik = baslik ?? sku.Trim(),
+                Kategori = kategori,
+                Marka = marka,
+                SatisFiyati = satisFiyati,
+                StokAdedi = (int)Math.Max(0m, OkuAltDecimal(varyant, "stock", "quantity") ?? 0m),
+                KomisyonOrani = OkuDecimal(varyant, "commission"),
+                AktifMi = !(OkuBool(varyant, "archived") ?? false)
+                          && !(OkuBool(varyant, "locked") ?? false)
+                          && !(OkuBool(varyant, "blacklisted") ?? false)
+            };
+        }
+    }
+
+    private static string OnayliUrunlerUrl(string supplierId) =>
+        $"{BaseUrl}/product/sellers/{Uri.EscapeDataString(supplierId.Trim())}/products/approved";
 
     public async Task<List<TrendyolSiparisDto>> SiparisleriCekAsync(
         string supplierId,
@@ -528,6 +555,12 @@ public class TrendyolApiServisi : ITrendyolApiServisi
 
     private static string? OkuString(JsonElement el, string prop) =>
         el.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static string? OkuAltString(JsonElement el, string nesne, string prop) =>
+        el.TryGetProperty(nesne, out var alt) && alt.ValueKind == JsonValueKind.Object ? OkuString(alt, prop) : null;
+
+    private static decimal? OkuAltDecimal(JsonElement el, string nesne, string prop) =>
+        el.TryGetProperty(nesne, out var alt) && alt.ValueKind == JsonValueKind.Object ? OkuDecimal(alt, prop) : null;
 
     private static int? OkuInt(JsonElement el, string prop)
     {

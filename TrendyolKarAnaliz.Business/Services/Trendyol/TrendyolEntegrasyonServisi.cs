@@ -144,6 +144,13 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
                 .ToDictionaryAsync(u => u.TrendyolSku, u => u.MaliyetFiyati, StringComparer.OrdinalIgnoreCase, cancellationToken)
             : new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
 
+        // Product v2 yanıtında desi bulunmadığından kayıtlı desi değerlerini SKU bazında koru
+        var oncekiCanliDesiler = cfg.CanliApiModu
+            ? await _context.Urunler
+                .AsNoTracking()
+                .ToDictionaryAsync(u => u.TrendyolSku, u => u.Desi, StringComparer.OrdinalIgnoreCase, cancellationToken)
+            : new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
 
         // FK sırasına göre temizlik: KampanyaKayitlari -> SetUrunleri -> UrunSetleri -> SiparisHakedisleri -> Urunler
@@ -177,7 +184,7 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
                 MaliyetFiyati = maliyet,
                 SatisFiyati = dto.SatisFiyati,
                 StokAdedi = dto.StokAdedi,
-                Desi = dto.Desi,
+                Desi = oncekiCanliDesiler.TryGetValue(dto.Sku, out var kayitliDesi) ? kayitliDesi : 1m,
                 OzelKomisyonOrani = dto.KomisyonOrani is > 0m and <= 100m ? dto.KomisyonOrani : null,
                 AktifMi = dto.AktifMi
             };

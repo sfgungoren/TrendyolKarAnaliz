@@ -30,6 +30,7 @@ public class GeminiYapayZekaServisi : IYapayZekaServisi
 
     private const string LocalConfigFileName = "appsettings.Local.json";
     private const string ApiKeyEnvVarName = "GEMINI_API_KEY";
+    private const int AsistanUrunSiniri = 50;
     private const string PlaceholderKey = "BURAYA_GEMINI_API_ANAHTARINIZI_YAZIN";
 
     private static readonly HttpClient SharedHttpClient = new()
@@ -113,11 +114,16 @@ public class GeminiYapayZekaServisi : IYapayZekaServisi
         ArgumentNullException.ThrowIfNull(ozet);
         ArgumentNullException.ThrowIfNull(urunler);
 
+        // Net kâr ve marj kâr motorundan gelir; model bu değerleri kendisi hesaplamaz
+        var urunSozlugu = urunler.ToDictionary(u => u.Id);
         var urunListesi = new StringBuilder();
-        foreach (var u in urunler.Take(20))
+        foreach (var o in ozet.UrunKarOzetleri.Take(AsistanUrunSiniri))
         {
+            if (!urunSozlugu.TryGetValue(o.UrunId, out var u))
+                continue;
+
             urunListesi.AppendLine(
-                $"- [{u.TrendyolSku}] {u.Baslik} | {u.Kategori} | Satış: {u.SatisFiyati:N2} TL | Maliyet: {u.MaliyetFiyati:N2} TL | Stok: {u.StokAdedi} | Desi: {u.Desi:N1}");
+                $"- [{u.TrendyolSku}] {u.Baslik} | {u.Kategori} | Satış: {u.SatisFiyati:N2} TL | Maliyet: {u.MaliyetFiyati:N2} TL | Net Kâr: {o.NetKar:N2} TL | Kâr Marjı: %{o.NetKarMarjiYuzde:N2} | Kargo Oranı: %{o.KargoOraniYuzde:N2} | Stok: {u.StokAdedi} | Desi: {u.Desi:N1}");
         }
 
         var prompt = $"""
@@ -134,8 +140,9 @@ public class GeminiYapayZekaServisi : IYapayZekaServisi
             Bekleyen Hakediş: {ozet.BekleyenHakedisTutari:N2} TL | Vadesi Geçmiş Hakediş: {ozet.VadesiGecmisHakedisTutari:N2} TL | Mutabık Hakediş: {ozet.MutabikHakedisTutari:N2} TL
             Gider Dağılımı -> Maliyet: {ozet.GiderDagilimi.ToplamMaliyet:N2} TL, Komisyon: {ozet.GiderDagilimi.ToplamKomisyon:N2} TL, Kargo: {ozet.GiderDagilimi.ToplamKargo:N2} TL, Platform: {ozet.GiderDagilimi.ToplamPlatformUcreti:N2} TL, Stopaj: {ozet.GiderDagilimi.ToplamStopaj:N2} TL
 
-            === ÜRÜN KATALOĞU ===
-            {urunListesi}
+            === AKTİF ÜRÜNLER (en düşük kâr marjından en yükseğe sıralı) ===
+            {(urunListesi.Length > 0 ? urunListesi.ToString() : "Aktif ürün bulunmuyor.")}
+            Net kâr ve marj değerleri uygulama tarafından bütün giderler düşülerek hesaplanmıştır. Bu değerleri aynen kullan, yeniden hesaplama.
 
             === KULLANICI SORUSU ===
             {kullaniciSorusu.Trim()}

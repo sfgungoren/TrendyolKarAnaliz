@@ -20,6 +20,9 @@ public class DashboardOzetDto
     public GiderDagilimiDto GiderDagilimi { get; set; } = new();
     public List<UrunKarOzetDto> EnKarliUrunler { get; set; } = [];
     public List<UrunKarOzetDto> ZararliVeyaDusukMarjliUrunler { get; set; } = [];
+
+    /// <summary>Bütün aktif ürünlerin kâr özetleri (en düşük marjdan en yükseğe sıralı).</summary>
+    public List<UrunKarOzetDto> UrunKarOzetleri { get; set; } = [];
 }
 
 /// <summary>
