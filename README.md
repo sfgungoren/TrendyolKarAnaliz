@@ -23,7 +23,7 @@ Bu uygulama:
 | Katman / Alan | Teknoloji |
 |---|---|
 | Dil ve Platform | C# / .NET 10 (`net10.0` & `net10.0-windows`) |
-| Masaüstü Arayüzü | Windows Forms + **DevExpress 26.2.3** (`Office 2019 Black` Koyu SaaS Tema + `#FF6000` Trendyol Turuncusu) |
+| Masaüstü Arayüzü | Windows Forms + **DevExpress 26.2.3** (`Office 2019 Black` Koyu SaaS Tema + `#FF6000` Trendyol Turuncusu, Türkçe yerelleştirme ve yatay kaydırmalı tablo düzeni) |
 | Grafik ve Raporlama | DevExpress `ChartControl` (Bar & Doughnut), `XtraReport` (`KarlilikRaporu`), Excel/PDF Dışa Aktarım |
 | ORM ve Veritabanı | Entity Framework Core 10 + SQLite (`trendyol_analiz.db`) |
 | Dış Entegrasyonlar | **Trendyol Partner Integration API** (Product v2, Basic Auth, 15 günlük dilimleme, HTTP 429 retry), Tedarikçi XML (`XDocument`), **Gemini 3.5 Flash Lite REST API** (otomatik yedek model) |
@@ -39,7 +39,7 @@ TrendyolKarAnaliz.sln
 ├── TrendyolKarAnaliz.Entities/       # Varlık sınıfları (BaseEntity, 9 Entity, 3 Enum) ve kapsülleme doğrulamaları
 ├── TrendyolKarAnaliz.DataAccess/     # AppDbContext (SQLite), IRepository<T>, GenericRepository<T>, idempotent DataSeeder
 ├── TrendyolKarAnaliz.Business/       # İş mantığı motorları, DTO'lar, özel istisnalar, Trendyol API & Gemini AI servisleri
-├── TrendyolKarAnaliz.UI/             # DevExpress WinForms 8 modül ekranı, modal formlar, XtraReport ve SVG ikonlar
+├── TrendyolKarAnaliz.UI/             # DevExpress WinForms 8 modül ekranı, Türkçe yerelleştirme, modal formlar, XtraReport ve SVG ikonlar
 └── TrendyolKarAnaliz.Tests/          # xUnit birim ve entegrasyon test projesi
 ```
 
@@ -54,7 +54,7 @@ TrendyolKarAnaliz.sln
 - **Kapsülleme (Encapsulation):** Entity setter'larında iş kuralları zorlanır (negatif maliyet/stok, `<= 0` satış fiyatı veya desi, `0–100` dışı komisyon oranı, geçersiz tarih aralığı veya barem değerinde `ArgumentException` fırlatılır).
 - **Çok Biçimlilik (Polymorphism):** `KampanyaBase.SimuleEtAsync(...)` metodu her kampanya alt sınıfı tarafından kendi finansal formülüyle `override` edilir; `BaseEntity.OzetBilgiGetir()` alt sınıflarda özelleştirilir.
 - **Strategy & Factory Pattern:** `IKargoHesaplayici` → `BaremKargoHesaplayici` & `NormalDesiKargoHesaplayici` stratejileri ve `KargoHesaplayiciFabrikasi`.
-- **Generic Repository Pattern:** `IRepository<T>` & `GenericRepository<T>`.
+- **Generic Repository Pattern:** `IRepository<T>` & `GenericRepository<T>` (`UrunServisi` ve `KampanyaServisi` sınıflarında kullanılır).
 
 ---
 
@@ -67,9 +67,10 @@ TrendyolKarAnaliz.sln
 5. **Sipariş & Hakediş Mutabakatı:** Durum filtreleme, vadesi geçmiş (kırmızı) ve mutabık (yeşil) koşullu satır renklendirmesi, manuel mutabakat + sapma (`₺` / `%`) hesabı ve Excel dışa aktarım.
 6. **Trendyol API & Doğrulama:** Canlı Trendyol Partner API (**Product v2**; boş stok kodunda barkoda geçiş, kayıtlı desi değerlerini koruma) bağlantısı, tarih aralıklı ürün/sipariş/hakediş çekme, Hakediş Doğrulama Raporu, gerçek komisyon oranlarını ürünlere uygulama, tedarikçi XML stok/fiyat güncelleme ve mevcut ürünlere tek tıkla tutarlı sipariş/set/kampanya verisi üretme.
 7. **Kargo & Komisyon Tarifeleri:** 3 sekmeli (`Komisyon Tarifeleri`, `Desi Kargo`, `Barem Altı Kargo`) aranabilir ve düzenlenebilir tarife editörü.
-8. **AI Satıcı Asistanı & Ayarlar:** Gemini 3.5 Flash Lite destekli finans & Trendyol SEO asistanı (aktif ürünlerin kâr motorundan hesaplanan net kâr, kâr marjı ve kargo oranı bağlamıyla; yanıt alınamazsa yedek modele yönlendirme), satıcı profil ayarları ve yerel API anahtarı yönetimi.
+8. **AI Satıcı Asistanı & Ayarlar:** Gemini 3.5 Flash Lite destekli finans & Trendyol SEO asistanı (en fazla 50 aktif ürünün kâr motorundan hesaplanan net kâr, kâr marjı ve kargo oranı bağlamıyla; yanıt alınamazsa yedek model zincirine yönlendirme), satıcı profil ayarları ve yerel API anahtarı yönetimi.
 
 - **Üst Araç Çubuğu:** Aktif mod rozeti (`🟢 CANLI TRENDYOL API` / `🟠 DEMO MODU`), **Bildirim Zili** (stok `0` ürünler, vadesi geçmiş ödemeler, zarar riskli kampanyalar), **PDF / Yazdırılabilir Rapor (`XtraReport`)** önizleme ve **Verileri Yenile**.
+- **Türkçe Yerelleştirme ve Tablo Düzeni:** DevExpress tablo, filtre menüsü ve mesaj kutusu metinleri (`TurkceYerellestirme`) tamamen Türkçeleştirilmiştir; tablolar sütun başlıkları kesilmeyecek ve ekrana sığmadığında yatay kaydırma açılacak şekilde (`UiYardimcisi.SutunlariSigdir`) yapılandırılmıştır.
 
 ---
 

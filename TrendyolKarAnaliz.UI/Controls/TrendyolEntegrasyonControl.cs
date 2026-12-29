@@ -440,7 +440,7 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         UiYardimcisi.ParaSutunuFormatla(_viewDogrulama, nameof(HakedisDogrulamaSatirDto.SapmaTutari), "Sapma (₺)");
         UiYardimcisi.YuzdeSutunuFormatla(_viewDogrulama, nameof(HakedisDogrulamaSatirDto.SapmaYuzde), "Sapma %");
         UiYardimcisi.TarihSutunuFormatla(_viewDogrulama, nameof(HakedisDogrulamaSatirDto.OdemeTarihi), "Ödeme Tarihi");
-        _viewDogrulama.BestFitColumns();
+        UiYardimcisi.SutunlariSigdir(_viewDogrulama);
     }
 
     private void ModBandiniGuncelle(YerelYapilandirmaDto cfg)

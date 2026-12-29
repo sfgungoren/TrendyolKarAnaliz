@@ -297,7 +297,7 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
         UiYardimcisi.YuzdeSutunuFormatla(_viewEnKarli, nameof(UrunKarOzetDto.KargoOraniYuzde), "Kargo Oranı");
         if (_viewEnKarli.Columns[nameof(UrunKarOzetDto.StokAdedi)] is { } stokCol)
             stokCol.Caption = "Stok";
-        _viewEnKarli.BestFitColumns();
+        UiYardimcisi.SutunlariSigdir(_viewEnKarli);
     }
 
     private static void KoyuPaletUygula(ChartControl chart)

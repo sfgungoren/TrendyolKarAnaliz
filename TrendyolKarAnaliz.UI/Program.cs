@@ -19,6 +19,7 @@ internal static class Program
         Thread.CurrentThread.CurrentUICulture = trCulture;
 
         ApplicationConfiguration.Initialize();
+        TurkceYerellestirme.Etkinlestir();
 
         // Modern Koyu SaaS Teması (Office 2019 Black) + Trendyol Turuncusu (#FF6000) aksan rengi
         BonusSkins.Register();

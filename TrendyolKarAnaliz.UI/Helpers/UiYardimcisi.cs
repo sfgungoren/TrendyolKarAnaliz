@@ -2,6 +2,7 @@ using DevExpress.Utils;
 using DevExpress.XtraEditors;
 using DevExpress.XtraEditors.Controls;
 using DevExpress.XtraGrid;
+using DevExpress.XtraGrid.Columns;
 using DevExpress.XtraGrid.Views.Grid;
 
 namespace TrendyolKarAnaliz.UI.Helpers;
@@ -167,6 +168,63 @@ public static class UiYardimcisi
         view.RowHeight = 30;
         view.Appearance.HeaderPanel.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
         view.Appearance.HeaderPanel.Options.UseFont = true;
+    }
+
+    /// <summary>
+    /// Sütunları başlıkları okunacak kadar geniş tutar. Tablo ekrana sığıyorsa boşluğu doldurur,
+    /// sığmıyorsa sütunları ezmek yerine yatay kaydırma çubuğu gösterir.
+    /// </summary>
+    public static void SutunlariSigdir(GridView view)
+    {
+        if (view.GridControl is not { } grid) return;
+        grid.SizeChanged -= GridBoyutuDegisti;
+        grid.SizeChanged += GridBoyutuDegisti;
+        SutunGenislikleriniAyarla(view);
+    }
+
+    private static void GridBoyutuDegisti(object? sender, EventArgs e)
+    {
+        if (sender is GridControl { MainView: GridView view })
+            SutunGenislikleriniAyarla(view);
+    }
+
+    private static void SutunGenislikleriniAyarla(GridView view)
+    {
+        const int enFazlaMetinGenisligi = 240;
+        const int enAzMetinGenisligi = 130;
+        const int kisaSutunSiniri = 150; // sipariş no gibi kısa alanlar hiç daraltılmaz
+        const int kenarPayi = 48; // satır göstergesi + dikey kaydırma çubuğu
+
+        view.BeginUpdate();
+        try
+        {
+            view.OptionsView.ColumnAutoWidth = false;
+            view.BestFitColumns();
+
+            var sutunlar = view.VisibleColumns.Cast<GridColumn>().ToList();
+            foreach (var sutun in sutunlar.Where(s => s.Width > enFazlaMetinGenisligi))
+                sutun.Width = enFazlaMetinGenisligi;
+
+            // Sığmıyorsa önce yalnızca uzun metin sütunları daraltılır; tutar, oran ve tarihler korunur
+            var kullanilabilir = view.GridControl.Width - kenarPayi;
+            var fazlalik = sutunlar.Sum(s => s.Width) - kullanilabilir;
+            var daralabilir = sutunlar
+                .Where(s => s.Width > kisaSutunSiniri && s.DisplayFormat.FormatType == FormatType.None)
+                .ToList();
+            var toplamPay = daralabilir.Sum(s => s.Width - enAzMetinGenisligi);
+            if (fazlalik > 0 && toplamPay > 0)
+            {
+                var oran = Math.Min(1.0, (double)fazlalik / toplamPay);
+                foreach (var sutun in daralabilir)
+                    sutun.Width -= (int)Math.Ceiling((sutun.Width - enAzMetinGenisligi) * oran);
+            }
+
+            view.OptionsView.ColumnAutoWidth = sutunlar.Sum(s => s.Width) <= kullanilabilir;
+        }
+        finally
+        {
+            view.EndUpdate();
+        }
     }
 
     public static void ParaSutunuFormatla(GridView view, string fieldName, string caption)

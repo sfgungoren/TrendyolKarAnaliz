@@ -198,7 +198,7 @@ public class HakedisControl : XtraUserControl, IVeriYenilenebilir
         UiYardimcisi.ParaSutunuFormatla(_viewHakedis, nameof(SiparisSatirModel.SapmaTutari), "Sapma (₺)");
         UiYardimcisi.TarihSutunuFormatla(_viewHakedis, nameof(SiparisSatirModel.OdemeTarihi), "Ödeme Tarihi");
         if (_viewHakedis.Columns[nameof(SiparisSatirModel.MutabikMi)] is { } c5) c5.Caption = "Mutabık";
-        _viewHakedis.BestFitColumns();
+        UiYardimcisi.SutunlariSigdir(_viewHakedis);
     }
 
     private async Task MutabakatAcAsync()

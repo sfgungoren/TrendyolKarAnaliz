@@ -237,7 +237,7 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
         UiYardimcisi.ParaSutunuFormatla(_viewOneriler, nameof(SetOneriDto.OnerilenSetSatisFiyati), "Önerilen Fiyat (₺)");
         UiYardimcisi.ParaSutunuFormatla(_viewOneriler, nameof(SetOneriDto.TahminiKargoTasarrufu), "Kargo Tasarrufu (₺)");
         UiYardimcisi.ParaSutunuFormatla(_viewOneriler, nameof(SetOneriDto.TahminiSetNetKari), "Tahmini Net Kâr (₺)");
-        _viewOneriler.BestFitColumns();
+        UiYardimcisi.SutunlariSigdir(_viewOneriler);
 
         _setListeModelleri = _setler.Select(s => new SetListeModel
         {
@@ -257,7 +257,7 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
         if (_viewSetler.Columns[nameof(SetListeModel.Icerik)] is { } s3) s3.Caption = "Set İçeriği";
         UiYardimcisi.ParaSutunuFormatla(_viewSetler, nameof(SetListeModel.SatisFiyati), "Satış Fiyatı (₺)");
         if (_viewSetler.Columns[nameof(SetListeModel.AktifMi)] is { } s4) s4.Caption = "Aktif";
-        _viewSetler.BestFitColumns();
+        UiYardimcisi.SutunlariSigdir(_viewSetler);
 
         // Kayıtlı set varsa ilk satır otomatik seçili gelsin ve sağdaki simülatör anında dolsun
         if (_setListeModelleri.Count > 0)

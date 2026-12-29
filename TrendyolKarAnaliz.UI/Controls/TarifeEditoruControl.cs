@@ -169,7 +169,7 @@ public class TarifeEditoruControl : XtraUserControl, IVeriYenilenebilir
         SutunDuzenle(_viewKomisyon, nameof(KomisyonTarifesi.OdemeVadeGunu), "Vade (Gün)", 95);
 
         UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.BazKomisyonOrani), "Baz Komisyon (%)");
-        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.BazKomisyonOrani), 130);
+        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.BazKomisyonOrani), 160);
 
         UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.Seviye5Orani), "Seviye 5 (%)");
         SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.Seviye5Orani), 100);
@@ -181,15 +181,15 @@ public class TarifeEditoruControl : XtraUserControl, IVeriYenilenebilir
         SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.Seviye3Orani), 100);
 
         UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.KadinGirisimciOrani), "Kadın Girişimci (%)");
-        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.KadinGirisimciOrani), 135);
+        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.KadinGirisimciOrani), 165);
 
         UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.LokasyonBazliOrani), "Lokasyon Bazlı (%)");
-        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.LokasyonBazliOrani), 130);
+        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.LokasyonBazliOrani), 165);
 
         SutunDuzenle(_viewKomisyon, nameof(KomisyonTarifesi.MarkaAdi), "Marka Listesi", 240, maxWidth: 260, saltOkunur: true);
 
         UiYardimcisi.YuzdeSutunuFormatla(_viewKomisyon, nameof(KomisyonTarifesi.MarkaKomisyonOrani), "Marka Komisyon (%)");
-        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.MarkaKomisyonOrani), 140);
+        SutunGenislik(_viewKomisyon, nameof(KomisyonTarifesi.MarkaKomisyonOrani), 180);
     }
 
     private void KargoGridAyarla()

@@ -321,7 +321,7 @@ public class KampanyalarControl : XtraUserControl, IVeriYenilenebilir
         UiYardimcisi.YuzdeSutunuFormatla(_viewKampanyalar, nameof(KampanyaListeModel.IndirimOrani), "İndirim");
         UiYardimcisi.ParaSutunuFormatla(_viewKampanyalar, nameof(KampanyaListeModel.SimuleNetKar), "Simüle Net Kâr (₺)");
         if (_viewKampanyalar.Columns[nameof(KampanyaListeModel.Notlar)] is { } c4) c4.Caption = "Notlar";
-        _viewKampanyalar.BestFitColumns();
+        UiYardimcisi.SutunlariSigdir(_viewKampanyalar);
     }
 
     private KampanyaTipi SeciliTipGetir() =>
