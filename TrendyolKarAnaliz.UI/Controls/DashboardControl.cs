@@ -26,6 +26,7 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
     private readonly ChartControl _chartEnKarli;
     private readonly ChartControl _chartGiderDagilimi;
     private readonly GroupControl _grpPie;
+    private readonly GroupControl _grpGrid;
     private readonly LabelControl _lblSiparisYok;
     private readonly GridControl _gridEnKarli;
     private readonly GridView _viewEnKarli;
@@ -88,6 +89,15 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
             TextColor = UiYardimcisi.RenkMetinAna
         });
         _chartEnKarli.Legend.Visibility = DefaultBoolean.False;
+        _chartEnKarli.CustomDrawSeriesPoint += (_, e) =>
+        {
+            if (e.SeriesPoint.Values.Length > 0)
+            {
+                e.SeriesDrawOptions.Color = e.SeriesPoint.Values[0] < 0
+                    ? UiYardimcisi.RenkKirmizi
+                    : UiYardimcisi.RenkYesil;
+            }
+        };
         KoyuPaletUygula(_chartEnKarli);
 
         var grpBar = new GroupControl
@@ -144,10 +154,10 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
         grafikPanel.Controls.Add(grpBar, 0, 0);
         grafikPanel.Controls.Add(_grpPie, 1, 0);
 
-        // 3. Alt Özet Grid (En Kârlı Ürünler)
-        var grpGrid = new GroupControl
+        // 3. Alt Özet Grid (Tüm Aktif Ürünler)
+        _grpGrid = new GroupControl
         {
-            Text = "En Kârlı Ürünler Özeti",
+            Text = "Tüm Aktif Ürünler Kârlılık Özeti",
             Dock = DockStyle.Fill,
             Margin = new Padding(6, 4, 6, 4)
         };
@@ -165,11 +175,11 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
             }
         };
 
-        grpGrid.Controls.Add(_gridEnKarli);
+        _grpGrid.Controls.Add(_gridEnKarli);
 
         anaLayout.Controls.Add(kpiPanel, 0, 0);
         anaLayout.Controls.Add(grafikPanel, 0, 1);
-        anaLayout.Controls.Add(grpGrid, 0, 2);
+        anaLayout.Controls.Add(_grpGrid, 0, 2);
 
         Controls.Add(anaLayout);
     }
@@ -195,18 +205,33 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
             ? "Takip ve mutabakat bekliyor"
             : "Vadesi geçmiş ödeme bulunmuyor";
 
-        // Bar Chart: En Kârlı Ürünler
+        // Bar Chart: En Kârlı + En Zararlı Ürünler (dengeli seçim, uzun SKU etiketleri taşmaz)
+        var tumAktifUrunler = ozet.UrunKarOzetleri
+            .OrderByDescending(u => u.NetKar)
+            .ToList();
+
+        var grafikUrunleri = DengeliGrafikUrunleriSec(tumAktifUrunler, toplamLimit: 8);
+        var zararliVar = grafikUrunleri.Any(u => u.NetKar < 0);
+        _chartEnKarli.Titles[0].Text = zararliVar
+            ? "En Kârlı ve En Zararlı Ürünler (Net Kâr ₺)"
+            : "En Kârlı Ürünler (Net Kâr ₺)";
+
         _chartEnKarli.Series.Clear();
         var barSerisi = new Series("Net Kâr (₺)", ViewType.Bar);
-        foreach (var urun in ozet.EnKarliUrunler.Take(6))
+        var kullanilanEtiketler = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var urun in grafikUrunleri)
         {
-            var etiket = urun.TrendyolSku;
-            barSerisi.Points.Add(new SeriesPoint(etiket, (double)urun.NetKar));
+            var etiket = KisaBenzersizSkuEtiketi(urun.TrendyolSku, kullanilanEtiketler);
+            var nokta = new SeriesPoint(etiket, (double)urun.NetKar)
+            {
+                Tag = urun.TrendyolSku
+            };
+            barSerisi.Points.Add(nokta);
         }
 
         if (barSerisi.View is BarSeriesView barView)
         {
-            barView.ColorEach = true;
+            barView.ColorEach = false;
             barView.BarWidth = 0.55;
         }
         barSerisi.LabelsVisibility = DefaultBoolean.True;
@@ -214,6 +239,7 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
         barSerisi.Label.TextColor = UiYardimcisi.RenkMetinAna;
         barSerisi.Label.BackColor = Color.Transparent;
         barSerisi.Label.Border.Visibility = DefaultBoolean.False;
+        barSerisi.ToolTipPointPattern = "{A}: {V:N2} ₺";
         _chartEnKarli.Series.Add(barSerisi);
 
         if (_chartEnKarli.Diagram is XYDiagram xy)
@@ -223,7 +249,11 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
             xy.AxisY.Label.TextPattern = "{V:N0} ₺";
             xy.AxisY.Label.TextColor = UiYardimcisi.RenkMetinIkincil;
             xy.AxisY.GridLines.Color = Color.FromArgb(52, 57, 68);
-            xy.AxisX.Label.Angle = -15;
+            xy.AxisX.Label.Angle = -20;
+            xy.AxisX.Label.MaxLineCount = 1;
+            xy.AxisX.Label.ResolveOverlappingOptions.AllowHide = false;
+            xy.AxisX.Label.ResolveOverlappingOptions.AllowRotate = true;
+            xy.AxisX.Label.ResolveOverlappingOptions.AllowStagger = true;
             xy.AxisX.Label.TextColor = UiYardimcisi.RenkMetinAna;
         }
 
@@ -280,8 +310,9 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
         _chartGiderDagilimi.Legend.AlignmentHorizontal = LegendAlignmentHorizontal.RightOutside;
         _chartGiderDagilimi.Legend.AlignmentVertical = LegendAlignmentVertical.Center;
 
-        // Alt Grid
-        _gridEnKarli.DataSource = ozet.EnKarliUrunler;
+        // Alt Grid: Tüm aktif ürünler (dikey kaydırma ile eksiksiz görüntülenir)
+        _grpGrid.Text = $"Tüm Aktif Ürünler Kârlılık Özeti ({tumAktifUrunler.Count} Ürün)";
+        _gridEnKarli.DataSource = tumAktifUrunler;
         _viewEnKarli.PopulateColumns();
         if (_viewEnKarli.Columns[nameof(UrunKarOzetDto.UrunId)] is { } idCol)
             idCol.Visible = false;
@@ -298,6 +329,50 @@ public class DashboardControl : XtraUserControl, IVeriYenilenebilir
         if (_viewEnKarli.Columns[nameof(UrunKarOzetDto.StokAdedi)] is { } stokCol)
             stokCol.Caption = "Stok";
         UiYardimcisi.SutunlariSigdir(_viewEnKarli);
+    }
+
+    private static List<UrunKarOzetDto> DengeliGrafikUrunleriSec(List<UrunKarOzetDto> siraliUrunler, int toplamLimit)
+    {
+        if (siraliUrunler.Count <= toplamLimit)
+            return siraliUrunler;
+
+        var pozitifler = siraliUrunler.Where(u => u.NetKar >= 0).ToList();
+        var negatifler = siraliUrunler.Where(u => u.NetKar < 0).OrderBy(u => u.NetKar).ToList();
+
+        var secilen = new List<UrunKarOzetDto>(toplamLimit);
+        var yarim = toplamLimit / 2;
+
+        secilen.AddRange(pozitifler.Take(yarim));
+        secilen.AddRange(negatifler.Take(yarim));
+
+        if (secilen.Count < toplamLimit)
+        {
+            var secilenIdler = secilen.Select(u => u.UrunId).ToHashSet();
+            foreach (var u in siraliUrunler)
+            {
+                if (secilen.Count >= toplamLimit)
+                    break;
+                if (secilenIdler.Add(u.UrunId))
+                    secilen.Add(u);
+            }
+        }
+
+        return secilen.OrderByDescending(u => u.NetKar).ToList();
+    }
+
+    private static string KisaBenzersizSkuEtiketi(string? sku, HashSet<string> kullanilan)
+    {
+        var ham = string.IsNullOrWhiteSpace(sku) ? "-" : sku.Trim();
+        var kisa = ham.Length <= 12 ? ham : $"{ham[..11]}…";
+        var aday = kisa;
+        var sayac = 2;
+        while (!kullanilan.Add(aday))
+        {
+            var sonek = $" ({sayac++})";
+            var kokUzunluk = Math.Max(1, 12 - sonek.Length);
+            aday = $"{ham[..Math.Min(ham.Length, kokUzunluk)]}{sonek}";
+        }
+        return aday;
     }
 
     private static void KoyuPaletUygula(ChartControl chart)

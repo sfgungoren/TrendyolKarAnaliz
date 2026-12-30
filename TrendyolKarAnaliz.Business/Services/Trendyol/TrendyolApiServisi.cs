@@ -12,12 +12,13 @@ namespace TrendyolKarAnaliz.Business.Services.Trendyol;
 
 /// <summary>
 /// Gerçek Trendyol Partner API istemcisi (Basic Auth, SelfIntegration User-Agent,
-/// 15 günlük dilimleme, 800ms hız sınırı beklemesi ve HTTP 429 için otomatik bekle-tekrar dene).
+/// 14 günlük dilimleme, 800ms hız sınırı beklemesi ve HTTP 429 için otomatik bekle-tekrar dene).
 /// </summary>
 public class TrendyolApiServisi : ITrendyolApiServisi
 {
     public const string BaseUrl = "https://apigw.trendyol.com/integration";
-    private const int DilimGunSayisi = 15;
+    // Trendyol Orders API istek başına en fazla 14 gün (2 hafta), Settlements API en fazla 15 gün kabul eder.
+    private const int DilimGunSayisi = 14;
     private const int UrunSayfaBoyutu = 100;
     private const int UrunSayfalamaSiniri = 10_000;
     private static readonly int[] VarsayilanRetrySaniyeleri = [3, 6, 10];
@@ -103,6 +104,11 @@ public class TrendyolApiServisi : ITrendyolApiServisi
                 break;
         }
 
+        var stokluSayisi = sonuc.Count(u => u.StokAdedi > 0);
+        var stoksuzSayisi = sonuc.Count - stokluSayisi;
+        progress?.Report(
+            $"Ürün taraması tamamlandı: {page} sayfa tarandı, {sonuc.Count} onaylı ürün döndü ({stokluSayisi} stoklu, {stoksuzSayisi} stok=0).");
+
         return sonuc;
     }
 
@@ -176,6 +182,9 @@ public class TrendyolApiServisi : ITrendyolApiServisi
         var dilimler = TarihDilimlerineAyir(baslangic, bitis, DilimGunSayisi);
         var istekSayisi = 0;
 
+        progress?.Report(
+            $"Siparişler taranıyor ({baslangic:dd.MM.yyyy} - {bitis:dd.MM.yyyy}, {dilimler.Count} pencere × {DilimGunSayisi} gün)...");
+
         foreach (var (dilimBas, dilimBit) in dilimler)
         {
             var startMs = UnixMs(dilimBas);
@@ -225,10 +234,13 @@ public class TrendyolApiServisi : ITrendyolApiServisi
                         var satirIdx = 0;
                         foreach (var line in lines.EnumerateArray())
                         {
-                            var sku = OkuString(line, "merchantSku")
-                                      ?? OkuString(line, "barcode")
-                                      ?? OkuString(line, "sku")
-                                      ?? "BILINMEYEN-SKU";
+                            // Product v2 ile uyumlu: boş merchantSku döndüğünde barkoda geçilir
+                            var sku = new[]
+                            {
+                                OkuString(line, "merchantSku"),
+                                OkuString(line, "barcode"),
+                                OkuString(line, "sku")
+                            }.FirstOrDefault(kod => !string.IsNullOrWhiteSpace(kod)) ?? "BILINMEYEN-SKU";
                             var satirFiyat = OkuDecimal(line, "price") ?? OkuDecimal(line, "amount") ?? totalPrice;
                             if (satirFiyat <= 0) satirFiyat = Math.Max(1m, totalPrice);
 
@@ -275,12 +287,21 @@ public class TrendyolApiServisi : ITrendyolApiServisi
             }
         }
 
+        progress?.Report(
+            $"Sipariş taraması tamamlandı: {dilimler.Count} pencere ({istekSayisi} istek) tarandı, {sonuc.Count} ham sipariş satırı döndü.");
+
+        if (sonuc.Count == 0 && (bitis.Date - baslangic.Date).TotalDays > 90)
+        {
+            progress?.Report(
+                "[BİLGİ] Trendyol Orders API genellikle yalnızca son 1–3 aylık aktif dönem siparişlerini döndürür; seçili aralıkta hesapta sipariş yoksa 0 kayıt döner.");
+        }
+
         return sonuc;
     }
 
     /// <summary>
     /// Trendyol settlements uç noktası tekil transactionType gerektirdiğinden,
-    /// her 15 günlük pencere için Sale ve Return tiplerini ayrı isteklerle çekip tek listede birleştirir.
+    /// her 14 günlük pencere için Sale ve Return tiplerini ayrı isteklerle çekip tek listede birleştirir.
     /// </summary>
     public async Task<List<TrendyolHakedisHareketiDto>> HakedisleriCekAsync(
         string supplierId,
@@ -300,6 +321,9 @@ public class TrendyolApiServisi : ITrendyolApiServisi
         var sid = Uri.EscapeDataString(supplierId.Trim());
         var dilimler = TarihDilimlerineAyir(baslangic, bitis, DilimGunSayisi);
         var istekSayisi = 0;
+
+        progress?.Report(
+            $"Hakediş hareketleri (Sale & Return) taranıyor ({baslangic:dd.MM.yyyy} - {bitis:dd.MM.yyyy}, {dilimler.Count} pencere)...");
 
         foreach (var (dilimBas, dilimBit) in dilimler)
         {
@@ -363,6 +387,11 @@ public class TrendyolApiServisi : ITrendyolApiServisi
             }
         }
 
+        var saleAdet = sonuc.Count(h => string.Equals(h.IslemTipi, "Sale", StringComparison.OrdinalIgnoreCase));
+        var returnAdet = sonuc.Count(h => string.Equals(h.IslemTipi, "Return", StringComparison.OrdinalIgnoreCase));
+        progress?.Report(
+            $"Hakediş taraması tamamlandı: {dilimler.Count} pencere ({istekSayisi} istek) tarandı, {sonuc.Count} ham hareket (Sale: {saleAdet}, Return: {returnAdet}) döndü.");
+
         return sonuc;
     }
 
@@ -405,9 +434,9 @@ public class TrendyolApiServisi : ITrendyolApiServisi
 
                 if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
-                    throw new TrendyolApiException(
-                        $"Trendyol API kimlik doğrulama/yetki hatası (HTTP {statusCode}). Supplier ID, API Key ve API Secret bilgilerinizi kontrol edin.",
-                        statusCode);
+                    var mesaj = $"Trendyol API kimlik doğrulama/yetki hatası (HTTP {statusCode}). Supplier ID, API Key ve API Secret bilgilerinizi kontrol edin.";
+                    progress?.Report($"[HTTP {statusCode}] {mesaj}");
+                    throw new TrendyolApiException(mesaj, statusCode);
                 }
 
                 if (response.StatusCode == (HttpStatusCode)429)
@@ -439,6 +468,7 @@ public class TrendyolApiServisi : ITrendyolApiServisi
                 if (!response.IsSuccessStatusCode)
                 {
                     var tamGovde = string.IsNullOrWhiteSpace(body) ? (response.ReasonPhrase ?? "Bilinmeyen hata") : body.Trim();
+                    progress?.Report($"[HTTP {statusCode}] Trendyol API hatası: {tamGovde}");
                     throw new TrendyolApiException(
                         $"Trendyol API isteği başarısız oldu (HTTP {statusCode}): {tamGovde}",
                         statusCode);

@@ -30,6 +30,12 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
     // Senkronizasyon & İlerleme
     private readonly DateEdit _dtBaslangic = new() { Dock = DockStyle.Fill };
     private readonly DateEdit _dtBitis = new() { Dock = DockStyle.Fill };
+    private readonly CheckEdit _chkSadeceStokluUrunler = new()
+    {
+        Text = "Yalnızca stokta (Stok > 0) olan onaylı ürünleri çek",
+        Checked = false,
+        AutoSize = true
+    };
     private readonly ProgressBarControl _progressBar = new() { Dock = DockStyle.Top, Height = 22 };
     private readonly MemoEdit _memoLog = new() { Dock = DockStyle.Fill };
     private readonly SimpleButton _btnVeriCek;
@@ -129,7 +135,7 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         {
             Dock = DockStyle.Fill,
             Horizontal = false,
-            SplitterPosition = 335
+            SplitterPosition = 365
         };
 
         // --- ÜST PANEL: 50% / 50% ORANTILI YERLEŞİM (Kırpılmayı tamamen önler) ---
@@ -237,9 +243,9 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         var tarihBar = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 114,
+            Height = 142,
             ColumnCount = 4,
-            RowCount = 3
+            RowCount = 4
         };
         tarihBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82f));
         tarihBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
@@ -247,6 +253,7 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         tarihBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
         tarihBar.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
         tarihBar.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f));
+        tarihBar.RowStyles.Add(new RowStyle(SizeType.Absolute, 28f));
         tarihBar.RowStyles.Add(new RowStyle(SizeType.Absolute, 40f));
 
         _dtBaslangic.DateTime = DateTime.Today.AddDays(-30);
@@ -271,6 +278,13 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         tarihBar.Controls.Add(hizliGunBar, 0, 1);
         tarihBar.SetColumnSpan(hizliGunBar, 4);
 
+        _chkSadeceStokluUrunler.Dock = DockStyle.Fill;
+        _chkSadeceStokluUrunler.Properties.AutoWidth = false;
+        _chkSadeceStokluUrunler.Properties.Appearance.TextOptions.HotkeyPrefix = HKeyPrefix.None;
+        _chkSadeceStokluUrunler.Properties.Appearance.Options.UseTextOptions = true;
+        tarihBar.Controls.Add(_chkSadeceStokluUrunler, 0, 2);
+        tarihBar.SetColumnSpan(_chkSadeceStokluUrunler, 4);
+
         _btnVeriCek = new SimpleButton
         {
             Text = "Trendyol Hesabımdan Verileri Çek (Canlı Mod)",
@@ -286,7 +300,7 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         _btnVeriCek.Appearance.Options.UseFont = true;
         _btnVeriCek.Click += async (_, _) => await TrendyolVerileriniCekAsync();
 
-        tarihBar.Controls.Add(_btnVeriCek, 0, 2);
+        tarihBar.Controls.Add(_btnVeriCek, 0, 3);
         tarihBar.SetColumnSpan(_btnVeriCek, 4);
 
         _progressBar.Properties.ShowTitle = true;
@@ -519,6 +533,21 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
         }
     }
 
+    private sealed class KronolojikUiIlerleme(Control kontrol, Action<(int Yuzde, string Mesaj)> guncelle)
+        : IProgress<(int Yuzde, string Mesaj)>
+    {
+        public void Report((int Yuzde, string Mesaj) value)
+        {
+            if (kontrol.IsDisposed)
+                return;
+
+            if (kontrol.InvokeRequired)
+                kontrol.Invoke(() => guncelle(value));
+            else
+                guncelle(value);
+        }
+    }
+
     private async Task TrendyolVerileriniCekAsync()
     {
         try
@@ -535,20 +564,27 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
             _progressBar.EditValue = 0;
             LogEkle($"Canlı senkronizasyon başlatıldı ({_dtBaslangic.DateTime:dd.MM.yyyy} - {_dtBitis.DateTime:dd.MM.yyyy})...");
 
-            var progress = new Progress<(int Yuzde, string Mesaj)>(p =>
+            // Senkron UI ilerleme adaptörü: tüm adım satırları gerçek zamanında ve [ÖZET]'ten önce kronolojik sırayla eklenir.
+            var progress = new KronolojikUiIlerleme(this, p =>
             {
                 _progressBar.EditValue = Math.Clamp(p.Yuzde, 0, 100);
                 LogEkle(p.Mesaj);
+                _progressBar.Update();
+                _memoLog.Update();
             });
 
             await using var kapsam = UygulamaServisKonteyneri.KapsamOlustur();
             var sonuc = await kapsam.TrendyolEntegrasyonServisi.VerileriSenkronizeEtAsync(
                 _dtBaslangic.DateTime.Date,
                 _dtBitis.DateTime.Date,
+                sadeceStokluUrunler: _chkSadeceStokluUrunler.Checked,
                 progress);
 
             foreach (var msg in sonuc.Mesajlar)
                 LogEkle($"[ÖZET] {msg}");
+
+            _progressBar.EditValue = 100;
+            LogEkle("Tamamlandı.");
 
             await VerileriYenileAsync();
             if (sonuc.KomisyonUyusmazliklari.Count > 0)
@@ -557,7 +593,7 @@ public class TrendyolEntegrasyonControl : XtraUserControl, IVeriYenilenebilir
                 _btnKomisyonUygula.Enabled = true;
             }
 
-            UiYardimcisi.BilgiGoster(string.Join("\n", sonuc.Mesajlar), "Trendyol Senkronizasyonu Tamamlandı");
+            UiYardimcisi.BilgiGoster(string.Join("\n\n", sonuc.Mesajlar), "Trendyol Senkronizasyonu Tamamlandı");
         }
         catch (TrendyolApiException ex)
         {

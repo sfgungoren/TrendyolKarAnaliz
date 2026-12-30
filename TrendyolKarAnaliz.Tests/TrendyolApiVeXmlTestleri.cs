@@ -195,8 +195,8 @@ public class TrendyolApiVeXmlTestleri
             {
                 const string p = """
                 {"totalElements":2,"totalPages":1,"content":[
-                  {"title":"Canlı Ürün 1","category":{"id":1,"name":"Ev"},"brand":{"id":1,"name":"X"},"variants":[{"stockCode":"REAL-01","commission":19.5,"stock":{"quantity":10},"price":{"salePrice":320.00},"archived":false}]},
-                  {"title":"Canlı Ürün 2","category":{"id":2,"name":"Aksesuar"},"brand":{"id":2,"name":"Y"},"variants":[{"stockCode":"REAL-02","commission":21.0,"stock":{"quantity":5},"price":{"salePrice":180.00},"archived":false}]}
+                  {"title":"Canlı Ürün 1","category":{"id":1,"name":"Ev"},"brand":{"id":1,"name":"X"},"variants":[{"stockCode":"REAL-01","barcode":"BAR-01","commission":19.5,"stock":{"quantity":10},"price":{"salePrice":320.00},"archived":false}]},
+                  {"title":"Canlı Ürün 2","category":{"id":2,"name":"Aksesuar"},"brand":{"id":2,"name":"Y"},"variants":[{"stockCode":"","barcode":"BAR-02","commission":21.0,"stock":{"quantity":0},"price":{"salePrice":180.00},"archived":false}]}
                 ]}
                 """;
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(p, Encoding.UTF8, "application/json") };
@@ -205,7 +205,8 @@ public class TrendyolApiVeXmlTestleri
             {
                 const string o = """
                 {"totalPages":1,"content":[
-                  {"orderNumber":"REAL-ORD-1","orderDate":1765000000000,"shipmentPackageStatus":"Delivered","cargoProviderName":"TEX","totalPrice":320.00,"lines":[{"merchantSku":"REAL-01","productName":"Canlı Ürün 1","price":320.00,"dimensionalWeight":2}]}
+                  {"orderNumber":"REAL-ORD-1","orderDate":1765000000000,"shipmentPackageStatus":"Delivered","cargoProviderName":"TEX","totalPrice":320.00,"lines":[{"merchantSku":"REAL-01","productName":"Canlı Ürün 1","price":320.00,"dimensionalWeight":2}]},
+                  {"orderNumber":"REAL-ORD-2","orderDate":1765000000000,"shipmentPackageStatus":"Delivered","cargoProviderName":"TEX","totalPrice":180.00,"lines":[{"merchantSku":"","barcode":"BAR-02","productName":"Canlı Ürün 2","price":180.00,"dimensionalWeight":1}]}
                 ]}
                 """;
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(o, Encoding.UTF8, "application/json") };
@@ -246,12 +247,17 @@ public class TrendyolApiVeXmlTestleri
 
         Assert.True(canliModKaydedildi);
         Assert.Equal(2, await db.Context.Urunler.CountAsync());
-        Assert.Equal(1, await db.Context.SiparisHakedisleri.CountAsync());
+        Assert.Equal(2, await db.Context.SiparisHakedisleri.CountAsync());
         Assert.Equal(1, sonuc.MutabikEslesen);
         Assert.Equal(464, await db.Context.KomisyonTarifeleri.CountAsync());
         Assert.Equal(4210, await db.Context.KargoTarifeleri.CountAsync());
         Assert.Equal(28, await db.Context.KargoBaremTarifeleri.CountAsync());
         Assert.Equal(1, await db.Context.SaticiAyarlari.CountAsync());
+
+        // Boş merchantSku dönen sipariş, Product v2'deki barkod (BAR-02) ürünüyle yeni ürün açmadan eşleşmeli
+        var bar2Urun = await db.Context.Urunler.FirstAsync(u => u.TrendyolSku == "BAR-02");
+        var ord2 = await db.Context.SiparisHakedisleri.FirstAsync(s => s.TrendyolSiparisNo == "REAL-ORD-2");
+        Assert.Equal(bar2Urun.Id, ord2.UrunId);
 
         var real1 = await db.Context.Urunler.FirstAsync(u => u.TrendyolSku == "REAL-01");
         Assert.Equal(19.5m, real1.OzelKomisyonOrani);
@@ -267,6 +273,11 @@ public class TrendyolApiVeXmlTestleri
         var real1Yeni = await db.Context.Urunler.AsNoTracking().FirstAsync(u => u.TrendyolSku == "REAL-01");
         Assert.Equal(4.5m, real1Yeni.Desi);
         Assert.Equal(111m, real1Yeni.MaliyetFiyati);
+
+        // 4) Yalnızca stoklu ürünler filtresi seçiliyse stok=0 onaylı ürün API ürün adımında atlanır
+        var stokluSonuc = await ent.VerileriSenkronizeEtAsync(
+            DateTime.Today.AddDays(-7), DateTime.Today, sadeceStokluUrunler: true);
+        Assert.Contains("stoklu", stokluSonuc.Mesajlar[0], StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

@@ -27,6 +27,8 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
 
     private readonly GridControl _gridOneriler;
     private readonly GridView _viewOneriler;
+    private readonly LabelControl _lblOneriBosDurum;
+    private readonly SimpleButton _btnOneriKaydet;
     private readonly GridControl _gridSetler;
     private readonly GridView _viewSetler;
 
@@ -63,23 +65,46 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
         UiYardimcisi.GrupBaslikAyarla(grpOneriler);
 
         var ustBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, WrapContents = false };
-        var btnOneriKaydet = new SimpleButton { Text = "Seçili Öneriyi Set Olarak Kaydet", Width = 230, Height = 30 };
-        btnOneriKaydet.Appearance.BackColor = UiYardimcisi.RenkYesil;
-        btnOneriKaydet.Appearance.ForeColor = Color.White;
-        btnOneriKaydet.Appearance.Options.UseBackColor = true;
-        btnOneriKaydet.Appearance.Options.UseForeColor = true;
-        btnOneriKaydet.Click += async (_, _) => await SeciliOneriyiKaydetAsync();
+        _btnOneriKaydet = new SimpleButton { Text = "Seçili Öneriyi Set Olarak Kaydet", Width = 230, Height = 30 };
+        _btnOneriKaydet.Appearance.BackColor = UiYardimcisi.RenkYesil;
+        _btnOneriKaydet.Appearance.ForeColor = Color.White;
+        _btnOneriKaydet.Appearance.Options.UseBackColor = true;
+        _btnOneriKaydet.Appearance.Options.UseForeColor = true;
+        _btnOneriKaydet.Click += async (_, _) => await SeciliOneriyiKaydetAsync();
 
         var btnOneriYenile = new SimpleButton { Text = "Önerileri Yenile", Width = 120, Height = 30 };
         btnOneriYenile.Click += async (_, _) => await VerileriYenileAsync();
 
-        ustBar.Controls.AddRange([btnOneriKaydet, btnOneriYenile]);
+        ustBar.Controls.AddRange([_btnOneriKaydet, btnOneriYenile]);
 
         _gridOneriler = new GridControl { Dock = DockStyle.Fill };
         _viewOneriler = new GridView(_gridOneriler);
         _gridOneriler.MainView = _viewOneriler;
         UiYardimcisi.GridViewTemelAyarla(_viewOneriler, findPanel: false);
 
+        _lblOneriBosDurum = new LabelControl
+        {
+            Dock = DockStyle.Fill,
+            AutoSizeMode = LabelAutoSizeMode.None,
+            Visible = false,
+            Padding = new Padding(18),
+            Appearance =
+            {
+                BackColor = UiYardimcisi.RenkZeminKoyu,
+                ForeColor = UiYardimcisi.RenkMetinIkincil,
+                Font = new Font("Segoe UI", 9.8F, FontStyle.Regular),
+                TextOptions =
+                {
+                    HAlignment = DevExpress.Utils.HorzAlignment.Center,
+                    VAlignment = DevExpress.Utils.VertAlignment.Center,
+                    WordWrap = DevExpress.Utils.WordWrap.Wrap,
+                    HotkeyPrefix = DevExpress.Utils.HKeyPrefix.None
+                },
+                Options = { UseBackColor = true, UseForeColor = true, UseFont = true, UseTextOptions = true }
+            }
+        };
+
+        grpOneriler.Controls.Add(_lblOneriBosDurum);
         grpOneriler.Controls.Add(_gridOneriler);
         grpOneriler.Controls.Add(ustBar);
         splitDikey.Panel1.Controls.Add(grpOneriler);
@@ -220,6 +245,9 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
     public async Task VerileriYenileAsync()
     {
         await using var kapsam = UygulamaServisKonteyneri.KapsamOlustur();
+        var tumUrunler = await kapsam.UrunServisi.TumunuGetirAsync();
+        var aktifUrunSayisi = tumUrunler.Count(u => u.AktifMi);
+        var stokluAktifSayisi = tumUrunler.Count(u => u.AktifMi && u.StokAdedi > 0);
         _oneriler = await kapsam.SetServisi.SetOnerileriGetirAsync(0.25m);
         _setler = await kapsam.SetServisi.TumSetleriGetirAsync();
 
@@ -238,6 +266,25 @@ public class SetlerControl : XtraUserControl, IVeriYenilenebilir
         UiYardimcisi.ParaSutunuFormatla(_viewOneriler, nameof(SetOneriDto.TahminiKargoTasarrufu), "Kargo Tasarrufu (₺)");
         UiYardimcisi.ParaSutunuFormatla(_viewOneriler, nameof(SetOneriDto.TahminiSetNetKari), "Tahmini Net Kâr (₺)");
         UiYardimcisi.SutunlariSigdir(_viewOneriler);
+
+        if (_oneriler.Count == 0)
+        {
+            _btnOneriKaydet.Enabled = false;
+            _gridOneriler.Visible = false;
+            _lblOneriBosDurum.Text = stokluAktifSayisi < 2
+                ? $"Akıllı set önerisi için en az 2 stoklu (Stok > 0) aktif ürün gerekli; mevcut stoklu ürün sayısı: {stokluAktifSayisi} (toplam aktif ürün: {aktifUrunSayisi}).{Environment.NewLine}{Environment.NewLine}" +
+                  "İpucu: Ürünler ekranından stokları güncelleyebilir veya Trendyol API ekranındaki 'Mevcut Ürünlerime Sipariş & Set Verisi Üret' düğmesini kullanabilirsiniz."
+                : $"Mevcut {stokluAktifSayisi} stoklu aktif ürün için otomatik set önerisi bulunamadı.{Environment.NewLine}{Environment.NewLine}" +
+                  "İpucu: 'Yeni Set Oluştur' ile manuel set tanımlayabilir veya Trendyol API ekranındaki 'Mevcut Ürünlerime Sipariş & Set Verisi Üret' düğmesini kullanabilirsiniz.";
+            _lblOneriBosDurum.Visible = true;
+            _lblOneriBosDurum.BringToFront();
+        }
+        else
+        {
+            _lblOneriBosDurum.Visible = false;
+            _gridOneriler.Visible = true;
+            _btnOneriKaydet.Enabled = true;
+        }
 
         _setListeModelleri = _setler.Select(s => new SetListeModel
         {

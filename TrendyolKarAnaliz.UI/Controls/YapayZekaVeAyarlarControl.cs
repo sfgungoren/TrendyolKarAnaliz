@@ -284,15 +284,30 @@ public class YapayZekaVeAyarlarControl : XtraUserControl, IVeriYenilenebilir
         var firmalar = await kapsam.AyarlarServisi.KargoFirmalariniGetirAsync();
         _urunler = await kapsam.UrunServisi.TumunuGetirAsync();
 
-        _lkpSeoUrun.Properties.DataSource = _urunler;
+        _lkpSeoUrun.Properties.DataSource = null;
         _lkpSeoUrun.Properties.ValueMember = nameof(Urun.Id);
         _lkpSeoUrun.Properties.DisplayMember = nameof(Urun.Baslik);
         _lkpSeoUrun.Properties.NullText = "SEO için ürün seçin...";
+        _lkpSeoUrun.Properties.BestFitMode = BestFitMode.BestFitResizePopup;
         _lkpSeoUrun.Properties.Columns.Clear();
-        _lkpSeoUrun.Properties.Columns.Add(new LookUpColumnInfo(nameof(Urun.TrendyolSku), "SKU", 80));
-        _lkpSeoUrun.Properties.Columns.Add(new LookUpColumnInfo(nameof(Urun.Baslik), "Ürün", 200));
-        if (_urunler.Count > 0 && _lkpSeoUrun.EditValue is null)
-            _lkpSeoUrun.EditValue = _urunler[0].Id;
+        _lkpSeoUrun.Properties.Columns.Add(new LookUpColumnInfo(nameof(Urun.TrendyolSku), "SKU", 110));
+        _lkpSeoUrun.Properties.Columns.Add(new LookUpColumnInfo(nameof(Urun.Baslik), "Ürün", 260));
+        _lkpSeoUrun.Properties.DataSource = _urunler;
+        _lkpSeoUrun.Properties.ForceInitialize();
+
+        if (_urunler.Count > 0)
+        {
+            var gecerliSecimVar = _lkpSeoUrun.EditValue is int seciliId && _urunler.Any(u => u.Id == seciliId);
+            if (!gecerliSecimVar)
+            {
+                _lkpSeoUrun.ItemIndex = 0;
+                _lkpSeoUrun.EditValue = _urunler[0].Id;
+            }
+        }
+        else
+        {
+            _lkpSeoUrun.EditValue = null;
+        }
 
         _txtSirketAdi.Text = ayar.SirketAdi;
         _cmbSeviye.SelectedItem = ayar.SaticiSeviyesi;

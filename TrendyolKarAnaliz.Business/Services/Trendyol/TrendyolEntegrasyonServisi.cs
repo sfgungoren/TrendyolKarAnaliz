@@ -28,6 +28,13 @@ public interface ITrendyolEntegrasyonServisi
         IProgress<(int Yuzde, string Mesaj)>? progress = null,
         CancellationToken cancellationToken = default);
 
+    Task<TrendyolSenkronSonucDto> VerileriSenkronizeEtAsync(
+        DateTime baslangic,
+        DateTime bitis,
+        bool sadeceStokluUrunler,
+        IProgress<(int Yuzde, string Mesaj)>? progress = null,
+        CancellationToken cancellationToken = default);
+
     Task<HakedisDogrulamaOzetDto> HakedisDogrulamaRaporuGetirAsync(CancellationToken cancellationToken = default);
 
     Task<int> GercekKomisyonOranlariniUygulaAsync(
@@ -88,9 +95,22 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
         return _apiServisi.BaglantiTestEtAsync(supplierId, apiKey, apiSecret, cancellationToken);
     }
 
+    private sealed class AnlikIlerleme(Action<string> bildir) : IProgress<string>
+    {
+        public void Report(string value) => bildir(value);
+    }
+
+    public Task<TrendyolSenkronSonucDto> VerileriSenkronizeEtAsync(
+        DateTime baslangic,
+        DateTime bitis,
+        IProgress<(int Yuzde, string Mesaj)>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        VerileriSenkronizeEtAsync(baslangic, bitis, sadeceStokluUrunler: false, progress, cancellationToken);
+
     public async Task<TrendyolSenkronSonucDto> VerileriSenkronizeEtAsync(
         DateTime baslangic,
         DateTime bitis,
+        bool sadeceStokluUrunler,
         IProgress<(int Yuzde, string Mesaj)>? progress = null,
         CancellationToken cancellationToken = default)
     {
@@ -105,13 +125,22 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
         var ayar = await _karServisi.AktifSaticiAyarlariniGetirAsync(cancellationToken);
 
         // --- AŞAMA 1: ÖNCE TÜM TRENDYOL API VERİLERİNİ ÇEK (Hata olursa mevcut veritabanına dokunulmaz!) ---
-        progress?.Report((5, "Trendyol hesabından ürünler çekiliyor..."));
+        // Not: İç içe Progress<T> yerine senkron AnlikIlerleme kullanılır; böylece günlük satırları kronolojik sırada ve gerçek zamanında akar.
+        progress?.Report((5, "Trendyol hesabından onaylı ürünler (Product v2) çekiliyor..."));
         var apiUrunleri = await _apiServisi.UrunleriCekAsync(
             cfg.TrendyolSupplierId!,
             cfg.TrendyolApiKey!,
             cfg.TrendyolApiSecret!,
-            new Progress<string>(m => progress?.Report((20, m))),
+            new AnlikIlerleme(m => progress?.Report((20, m))),
             cancellationToken);
+
+        var toplamApiUrun = apiUrunleri.Count;
+        var stoksuzApiUrun = apiUrunleri.Count(u => u.StokAdedi <= 0);
+        if (sadeceStokluUrunler)
+        {
+            apiUrunleri = apiUrunleri.Where(u => u.StokAdedi > 0).ToList();
+            progress?.Report((25, $"Yalnızca stoklu ürün filtresi uygulandı: {apiUrunleri.Count} stoklu ürün seçildi ({stoksuzApiUrun} stok=0 onaylı ürün atlandı)."));
+        }
 
         progress?.Report((35, "Trendyol siparişleri çekiliyor..."));
         var apiSiparisleri = await _apiServisi.SiparisleriCekAsync(
@@ -120,7 +149,7 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
             cfg.TrendyolApiSecret!,
             baslangic,
             bitis,
-            new Progress<string>(m => progress?.Report((50, m))),
+            new AnlikIlerleme(m => progress?.Report((50, m))),
             cancellationToken);
 
         progress?.Report((65, "Trendyol cari hesap hakediş (Sale & Return) hareketleri çekiliyor..."));
@@ -130,7 +159,7 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
             cfg.TrendyolApiSecret!,
             baslangic,
             bitis,
-            new Progress<string>(m => progress?.Report((78, m))),
+            new AnlikIlerleme(m => progress?.Report((78, m))),
             cancellationToken);
 
         // --- AŞAMA 2: TÜM API ÇEKİMLERİ BAŞARILI — DEMO/ESKİ VERİLERİ TEMİZLE VE YALNIZCA CANLI VERİLERİ KAYDET ---
@@ -336,11 +365,28 @@ public class TrendyolEntegrasyonServisi : ITrendyolEntegrasyonServisi
 
         _canliModKaydedici(true);
 
+        var stokluEklenen = yeniUrunler.Values.Count(u => u.StokAdedi > 0);
+        var stoksuzEklenen = yeniUrunler.Values.Count - stokluEklenen;
+
         sonuc.Mesajlar.Add(
             $"Canlı Trendyol senkronizasyonu tamamlandı (demo veriler temizlendi): " +
-            $"{sonuc.UrunEklenen} gerçek ürün, {sonuc.SiparisEklenen} gerçek sipariş, " +
-            $"{sonuc.MutabikEslesen} hakediş kaydı aktarıldı.");
-        progress?.Report((100, "Trendyol senkronizasyonu tamamlandı!"));
+            $"{sonuc.UrunEklenen} gerçek ürün ({stokluEklenen} stoklu, {stoksuzEklenen} stok=0), " +
+            $"{sonuc.SiparisEklenen} gerçek sipariş (API ham: {apiSiparisleri.Count}), " +
+            $"{sonuc.MutabikEslesen} hakediş kaydı (API ham: {hareketler.Count}) aktarıldı.");
+
+        if (!sadeceStokluUrunler && stoksuzEklenen > 0)
+        {
+            sonuc.Mesajlar.Add(
+                $"Not: Trendyol Product v2 tüm onaylı ürünleri (stok=0 dahil) döndürür; {stoksuzEklenen} ürün stok=0 olduğu için Bildirimler bölümünde listelenir. İsterseniz 'Yalnızca stokta olan ürünleri çek' seçeneğini kullanabilirsiniz.");
+        }
+
+        if (sonuc.SiparisEklenen == 0)
+        {
+            sonuc.Mesajlar.Add(
+                "Not: Seçili tarih aralığında Trendyol API 0 sipariş döndürdü (Orders API genellikle son 1–3 ayı kapsar veya hesapta sipariş bulunmuyor). Demo/simülasyon için üstteki 'Mevcut Ürünlerime Sipariş & Set Verisi Üret' düğmesini kullanabilirsiniz.");
+        }
+
+        progress?.Report((99, "Veritabanı kaydı tamamlandı; özet hazırlanıyor..."));
 
         return sonuc;
     }

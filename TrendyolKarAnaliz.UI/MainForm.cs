@@ -387,8 +387,12 @@ public class MainForm : XtraForm
         if (_sonBildirimler.StokSifirUrunler.Count == 0)
             sb.AppendLine("   • Stok 0 olan aktif ürün bulunmuyor.");
         else
+        {
             foreach (var s in _sonBildirimler.StokSifirUrunler)
                 sb.AppendLine($"   • {s}");
+            sb.AppendLine("   (Not: Trendyol Product v2 stoksuz onaylı ürünleri de getirir; isterseniz Trendyol API ekranından");
+            sb.AppendLine("    'Yalnızca stokta olan onaylı ürünleri çek' seçeneğini kullanabilir veya stok güncelleyebilirsiniz.)");
+        }
 
         sb.AppendLine();
         sb.AppendLine($"2) VADESİ GEÇMİŞ HAKEDİŞ ÖDEMELERİ ({_sonBildirimler.VadesiGecmisSiparisler.Count}):");
